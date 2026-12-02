@@ -11,7 +11,8 @@ import { getCoreBasePath, getProjectsBasePath } from './paths'
 import { composeEnv } from './compose-env'
 import { ensureTenantPostgresPassword } from './tenant-db-auth'
 import { ensurePublicSchemaGrants } from './tenant-schema-grants'
-import { slimProjectCompose } from './slim-compose'
+import { slimProjectCompose, PER_PROJECT_OPTIONAL, type OptionalService } from './slim-compose'
+import { serializeEnabledGroups, ENABLED_SERVICES_KEY } from './service-groups'
 import { slotFromEnv, tenantSlot } from './tenant-gateway'
 import {
   RETAINED_SHARED_SERVICES,
@@ -172,9 +173,28 @@ export async function createProject(
     organizationId?: string | null
     region?: string
     databasePassword?: string
+    /**
+     * Optional services (storage, realtime, functions) to keep from the start.
+     *
+     * A project's compose is slimmed at creation (ADR-0003 phase 2): any of these not asked for
+     * here is physically removed from the file and there is currently no path to add a removed
+     * service back later (#162) — the `/services` on/off toggle only starts or stops a service
+     * that is still *present* in the compose. So this is the only point where a project can end up
+     * with storage/realtime/functions at all; omit it and those stay permanently unavailable.
+     */
+    enabledServices?: string[]
   } = {},
 ) {
   try {
+    const requestedRaw = [...new Set(options.enabledServices ?? [])]
+    const unknownOptional = requestedRaw.filter((s) => !PER_PROJECT_OPTIONAL.includes(s as OptionalService))
+    if (unknownOptional.length > 0) {
+      return {
+        success: false,
+        error: `Unknown service(s): ${unknownOptional.join(', ')}. Known: ${PER_PROJECT_OPTIONAL.join(', ')}`,
+      }
+    }
+    const requestedOptional = requestedRaw as OptionalService[]
     // Generate unique slug
     const timestamp = Date.now()
     const slug = `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${timestamp}`
@@ -246,6 +266,7 @@ export async function createProject(
       slug,
       gatewayPort: slot.listenerPort,
       keepExtra: [...RETAINED_SHARED_SERVICES],
+      optional: requestedOptional,
     })
     dockerComposeContent = slimmed.compose
     console.log(
@@ -271,6 +292,10 @@ export async function createProject(
     })
 
     const defaultEnvVars = {
+      // What's actually in the compose file right now (see requestedOptional above) — kept in
+      // sync so the panel's own services toggle reflects reality rather than assuming defaults.
+      [ENABLED_SERVICES_KEY]: serializeEnabledGroups(requestedOptional),
+
       // Secrets - generated random values
       POSTGRES_PASSWORD: generateRandomString(32),
       JWT_SECRET: jwtSecret,
