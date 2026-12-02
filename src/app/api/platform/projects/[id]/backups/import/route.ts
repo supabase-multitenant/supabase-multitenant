@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
-import { importDatabaseBackup } from '@/lib/backup'
+import { importDatabaseBackup, importStorageBackup } from '@/lib/backup'
 import { UploadRejected } from '@/lib/backup-upload'
 import { prisma } from '@/lib/db'
 
-/** Token twin of the session import: the request body is the dump file; `?sha256=` verifies it. */
+/** Token twin of the session import: the request body is the file; `?sha256=` verifies it; `?kind=storage` imports a tar archive instead of a dump. */
 export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const actor = await requirePlatformAccess(request, 'admin')
@@ -12,9 +12,14 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     const project = await prisma.project.findFirst({ where: { OR: [{ slug: id }, { id }] } })
     if (!project) return NextResponse.json({ error: 'No such project' }, { status: 404 })
     const sha256 = request.nextUrl.searchParams.get('sha256') ?? request.headers.get('x-content-sha256')
+    const kind = request.nextUrl.searchParams.get('kind')
+    const target = { id: project.id, slug: project.slug }
     let backup
     try {
-      backup = await importDatabaseBackup({ id: project.id, slug: project.slug }, request.body, { sha256 })
+      backup =
+        kind === 'storage'
+          ? await importStorageBackup(target, request.body, { sha256 })
+          : await importDatabaseBackup(target, request.body, { sha256 })
     } catch (error) {
       if (error instanceof UploadRejected) return NextResponse.json({ error: error.message }, { status: error.status })
       throw error

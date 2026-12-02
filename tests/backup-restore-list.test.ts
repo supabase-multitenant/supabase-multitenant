@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { filterRestoreList, keepRestoreEntry, listingHasEndUsers } from '../src/lib/backup-restore-list'
+import {
+  filterRestoreList,
+  keepRestoreEntry,
+  listingHasEndUsers,
+  listingHasStorageObjects,
+} from '../src/lib/backup-restore-list'
 
 const LISTING = `;
 ; Archive created
@@ -19,6 +24,12 @@ const LISTING = `;
 4005; 0 1 TABLE DATA public auth postgres
 5000; 2606 1 FK CONSTRAINT public e2e_items e2e_items_user_fk postgres
 5001; 2606 2 FK CONSTRAINT auth sessions sessions_user_id_fkey supabase_auth_admin
+14; 2615 16500 SCHEMA - storage supabase_admin
+260; 1259 16770 TABLE storage buckets supabase_storage_admin
+261; 1259 16771 TABLE storage objects supabase_storage_admin
+4010; 0 16770 TABLE DATA storage buckets supabase_storage_admin
+4011; 0 16771 TABLE DATA storage objects supabase_storage_admin
+4012; 0 16772 TABLE DATA storage s3_multipart_uploads supabase_storage_admin
 `
 
 describe('filterRestoreList', () => {
@@ -63,11 +74,35 @@ describe('filterRestoreList', () => {
     expect(keepRestoreEntry('; Archive created')).toBe(true)
     expect(keepRestoreEntry('')).toBe(true)
   })
+
+  it('keeps only the data of storage.buckets and storage.objects, same pattern as auth', () => {
+    expect(out.some((l) => l.includes('TABLE DATA storage buckets'))).toBe(true)
+    expect(out.some((l) => l.includes('TABLE DATA storage objects'))).toBe(true)
+    expect(out.some((l) => l.includes('TABLE DATA storage s3_multipart_uploads'))).toBe(false)
+    expect(out.some((l) => /SCHEMA - storage/.test(l))).toBe(false)
+    expect(out.some((l) => /^\d+; \d+ \d+ TABLE storage /.test(l))).toBe(false)
+  })
+
+  it('loads storage.buckets before storage.objects, which reference them', () => {
+    const swapped = filterRestoreList(
+      '1; 0 1 TABLE DATA storage objects o\n2; 0 2 TABLE DATA storage buckets o\n'
+    ).split('\n')
+    expect(swapped.findIndex((l) => l.includes('storage buckets'))).toBeLessThan(
+      swapped.findIndex((l) => l.includes('storage objects'))
+    )
+  })
 })
 
 describe('listingHasEndUsers', () => {
   it('is true only when auth.users data is in the dump', () => {
     expect(listingHasEndUsers(LISTING)).toBe(true)
     expect(listingHasEndUsers('4004; 0 1 TABLE DATA public e2e_items postgres\n')).toBe(false)
+  })
+})
+
+describe('listingHasStorageObjects', () => {
+  it('is true only when storage.objects data is in the dump', () => {
+    expect(listingHasStorageObjects(LISTING)).toBe(true)
+    expect(listingHasStorageObjects('4004; 0 1 TABLE DATA public e2e_items postgres\n')).toBe(false)
   })
 })

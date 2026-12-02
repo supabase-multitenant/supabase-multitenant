@@ -68,13 +68,13 @@ describe('naming', () => {
 })
 
 describe('schema defaults', () => {
-  it('dumps the application schema and auth (the end users)', () => {
-    expect(DEFAULT_SCHEMAS).toEqual(['public', 'auth'])
+  it('dumps the application schema, auth (the end users) and storage (their files metadata)', () => {
+    expect(DEFAULT_SCHEMAS).toEqual(['public', 'auth', 'storage'])
   })
 
   it('never dumps the other platform-managed schemas by default', () => {
-    // auth is dumped, but a restore replays only its users/identities rows (backup-restore-list).
-    for (const schema of ['storage', 'realtime']) {
+    // auth/storage are dumped, but a restore replays only specific tables' data (backup-restore-list).
+    for (const schema of ['realtime', 'supabase_migrations', 'vault']) {
       expect(DEFAULT_SCHEMAS).not.toContain(schema)
       expect(PLATFORM_SCHEMAS).toContain(schema)
     }

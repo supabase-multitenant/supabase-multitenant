@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
-import { getBackup, restoreDatabaseBackup } from '@/lib/backup'
+import { getBackup, restoreBackup } from '@/lib/backup'
 import { prisma } from '@/lib/db'
 
 /**
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
 
     let result
     try {
-      result = await restoreDatabaseBackup(
+      result = await restoreBackup(
         backupId,
         { id: target.id, slug: target.slug, status: target.status },
         { overwrite: body.overwrite === true }

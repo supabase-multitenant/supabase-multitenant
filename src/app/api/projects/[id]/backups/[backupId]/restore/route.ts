@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireProjectPermission } from '@/lib/access'
-import { getBackup, restoreDatabaseBackup, serializeBackup } from '@/lib/backup'
+import { getBackup, restoreBackup, serializeBackup } from '@/lib/backup'
 
 interface RouteContext {
   params: Promise<{ id: string; backupId: string }>
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const targetAccess = await requireProjectPermission(request, targetProjectId, 'backup:restore')
     if (targetAccess.response) return targetAccess.response
 
-    const result = await restoreDatabaseBackup(
+    const result = await restoreBackup(
       backupId,
       {
         id: targetAccess.project.id,

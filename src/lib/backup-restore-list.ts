@@ -1,54 +1,81 @@
 /**
  * Which entries of a database dump a restore should replay.
  *
- * A dump holds the project's `public` schema and the `auth` schema. Replaying the auth schema's
- * DDL is unsafe (see #160: wrong ownership makes GoTrue answer 500), but the people who signed up
- * live in two of its tables, and losing them on restore is the worse failure. So the restore
- * replays everything except the `auth` schema, plus the DATA of `auth.users` and `auth.identities`.
+ * A dump holds the project's `public` schema plus the platform schemas needed to carry real data
+ * across a restore: `auth` (the people who signed up) and `storage` (their uploaded files' bucket
+ * and object rows). Replaying either schema's DDL is unsafe — a fresh project already created that
+ * schema with its own ownership, and `--clean` on it clashes (#160: wrong ownership on auth made
+ * GoTrue answer 500; the same shape of failure applies to storage). So the restore replays
+ * everything in `public`, plus only the DATA of a fixed list of tables per platform schema.
  *
  * `pg_restore -l` prints one entry per line (`12; 2615 16458 SCHEMA - auth owner`); feeding a
- * filtered copy back with `-L` replays only those entries. Older dumps hold no auth entries, so the
- * filter leaves them untouched.
+ * filtered copy back with `-L` replays only those entries. A dump with no entries for a schema
+ * (an older backup, or a project with that service never enabled) passes through unchanged.
  */
 
-const AUTH_DATA_TABLES = new Set(['users', 'identities'])
+/** Schema name -> the tables whose DATA (never DDL) survives a restore, in the order to load them. */
+export const PLATFORM_DATA_TABLES: Record<string, string[]> = {
+  // identities.user_id references users.id; load users first (no FK is replayed to order this).
+  auth: ['users', 'identities'],
+  // objects.bucket_id references buckets.id; load buckets first.
+  storage: ['buckets', 'objects'],
+}
 
 // `<id>; <catalog oid> <object oid> <TYPE WORDS> <schema|-> <rest>`
 const ENTRY = /^\d+; \d+ \d+ ([A-Z][A-Z ]*[A-Z]) (\S+) ?(.*)$/
+
+function platformSchema(name: string): string[] | undefined {
+  return PLATFORM_DATA_TABLES[name]
+}
 
 export function keepRestoreEntry(line: string): boolean {
   if (line.startsWith(';') || line.trim() === '') return true
   const match = ENTRY.exec(line)
   if (!match) return true
   const [, type, schema, rest] = match
-  if (schema === 'auth') {
-    return type === 'TABLE DATA' && AUTH_DATA_TABLES.has(rest.split(' ')[0])
+  const dataTables = platformSchema(schema)
+  if (dataTables) {
+    return type === 'TABLE DATA' && dataTables.includes(rest.split(' ')[0])
   }
-  if (schema === '-' && /^(SCHEMA )?auth(\s|$)/.test(rest)) return false
+  if (schema === '-' && Object.keys(PLATFORM_DATA_TABLES).some((s) => new RegExp(`^(SCHEMA )?${s}(\\s|$)`).test(rest))) {
+    return false
+  }
   return true
+}
+
+function isDataEntry(line: string, schema: string, table: string): boolean {
+  const m = ENTRY.exec(line)
+  return !!m && m[1] === 'TABLE DATA' && m[2] === schema && m[3].split(' ')[0] === table
 }
 
 export function filterRestoreList(listing: string): string {
   const kept = listing.split('\n').filter(keepRestoreEntry)
-  // The auth foreign keys are not replayed, so pg_restore has no dependency to order the two data
-  // entries by, and identities (which reference users) can land first and fail. Users go first.
-  const isData = (table: string) => (l: string) => {
-    const m = ENTRY.exec(l)
-    return !!m && m[1] === 'TABLE DATA' && m[2] === 'auth' && m[3].split(' ')[0] === table
-  }
-  const users = kept.findIndex(isData('users'))
-  const identities = kept.findIndex(isData('identities'))
-  if (users > identities && identities >= 0) {
-    const [line] = kept.splice(users, 1)
-    kept.splice(identities, 0, line)
+  // Foreign keys inside a platform schema are not replayed, so pg_restore has no dependency to
+  // order its data entries by; put each schema's tables back in PLATFORM_DATA_TABLES order.
+  for (const [schema, tables] of Object.entries(PLATFORM_DATA_TABLES)) {
+    for (let i = 1; i < tables.length; i++) {
+      const laterIdx = kept.findIndex((l) => isDataEntry(l, schema, tables[i]))
+      const earlierIdx = kept.findIndex((l) => isDataEntry(l, schema, tables[i - 1]))
+      if (laterIdx >= 0 && earlierIdx >= 0 && laterIdx < earlierIdx) {
+        const [line] = kept.splice(earlierIdx, 1)
+        kept.splice(laterIdx, 0, line)
+      }
+    }
   }
   return kept.join('\n').replace(/\n*$/, '') + '\n'
 }
 
-/** Does this listing carry the end users? Used to tell the person what a restore will bring back. */
+/** Does this listing carry rows for `schema.table`? Used to tell the caller what a restore brings back. */
+export function listingHasData(listing: string, schema: string, table: string): boolean {
+  return listing.split('\n').some((l) => isDataEntry(l, schema, table))
+}
+
+/** Does this listing carry the end users? */
 export function listingHasEndUsers(listing: string): boolean {
-  return listing.split('\n').some((l) => {
-    const m = ENTRY.exec(l)
-    return !!m && m[1] === 'TABLE DATA' && m[2] === 'auth' && m[3].split(' ')[0] === 'users'
-  })
+  return listingHasData(listing, 'auth', 'users')
+}
+
+/** Does this listing carry any uploaded-file metadata? */
+export function listingHasStorageObjects(listing: string): boolean {
+  return listingHasData(listing, 'storage', 'objects')
 }

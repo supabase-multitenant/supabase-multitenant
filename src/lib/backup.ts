@@ -4,9 +4,9 @@ import { createHash } from 'crypto'
 import { exec, spawn } from 'child_process'
 import { promisify } from 'util'
 import { prisma } from './db'
-import { getBackupsBasePath } from './paths'
-import { receiveDump, parseSha256 } from './backup-upload'
-import { filterRestoreList, listingHasEndUsers } from './backup-restore-list'
+import { getBackupsBasePath, getProjectVolumesPath } from './paths'
+import { receiveDump, parseSha256, isGzipArchive } from './backup-upload'
+import { filterRestoreList, listingHasEndUsers, listingHasStorageObjects } from './backup-restore-list'
 
 /**
  * Per-project backup and restore.
@@ -24,11 +24,12 @@ export const BACKUP_KINDS = ['database', 'storage'] as const
 export type BackupKind = (typeof BACKUP_KINDS)[number]
 
 /**
- * Schemas dumped by default: the application's own, plus `auth` so the people who signed up come
- * back with the data. A restore replays only the `auth.users` / `auth.identities` rows of it
- * (see backup-restore-list.ts); the rest of the schema is never touched.
+ * Schemas dumped by default: the application's own, plus `auth` (the people who signed up) and
+ * `storage` (their uploaded files' bucket/object rows — the file bytes themselves are a separate,
+ * `storage`-kind backup of the volume). A restore replays only specific tables' data out of each
+ * platform schema (see backup-restore-list.ts); neither schema's DDL/ownership is ever touched.
  */
-export const DEFAULT_SCHEMAS = ['public', 'auth']
+export const DEFAULT_SCHEMAS = ['public', 'auth', 'storage']
 
 const execAsync = promisify(exec)
 
@@ -544,6 +545,39 @@ export async function importDatabaseBackup(
   return { id: row.id, fileName, sizeBytes, sha256 }
 }
 
+/** Register an uploaded `tar czf` archive as a storage backup of `project`, verified the same way. */
+export async function importStorageBackup(
+  project: { id: string; slug: string },
+  body: ReadableStream<Uint8Array> | null,
+  options: { sha256?: string | null; maxBytes?: number } = {}
+): Promise<{ id: string; fileName: string; sizeBytes: number; sha256: string }> {
+  const expected = parseSha256(options.sha256)
+  const dir = backupDirectory(project.slug)
+  await fs.mkdir(dir, { recursive: true })
+  const fileName = backupFileName(project.slug, 'storage', new Date())
+  const filePath = path.join(dir, fileName)
+
+  const { sizeBytes, sha256 } = await receiveDump(body, filePath, {
+    maxBytes: options.maxBytes ?? DEFAULT_IMPORT_MAX_BYTES,
+    expectedSha256: expected,
+    isValidFormat: isGzipArchive,
+    formatDescription: 'gzip archive (create it with `tar czf`)',
+  })
+  const row = await prisma.projectBackup.create({
+    data: {
+      projectId: project.id,
+      kind: 'storage',
+      status: 'completed',
+      fileName,
+      filePath,
+      sizeBytes: BigInt(sizeBytes),
+      sha256,
+      completedAt: new Date(),
+    },
+  })
+  return { id: row.id, fileName, sizeBytes, sha256 }
+}
+
 // ---------------------------------------------------------------------------
 // Restore
 // ---------------------------------------------------------------------------
@@ -596,6 +630,15 @@ export async function restoreDatabaseBackup(
       ])
       if (wipe.code !== 0) throw new Error(`Could not clear the end users of ${target.slug}: ${wipe.stderr.slice(-300)}`)
     }
+    if (listingHasStorageObjects(listing.stdout)) {
+      // Same reasoning as auth.users above: the backup's bucket/object rows replace whoever is
+      // registered now, so clear first rather than collide on id.
+      const wipe = await run('docker', [
+        'exec', container, 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-c',
+        'TRUNCATE storage.buckets, storage.objects CASCADE',
+      ])
+      if (wipe.code !== 0) throw new Error(`Could not clear the storage rows of ${target.slug}: ${wipe.stderr.slice(-300)}`)
+    }
 
     // supabase_admin, not postgres: tables made through the SQL editor are owned by it, and
     // --clean cannot ALTER a table its role does not own. The dump carries no owners (--no-owner),
@@ -623,6 +666,51 @@ export async function restoreDatabaseBackup(
     target: target.slug,
     tables: await publicTableCount(target.slug),
   }
+}
+
+/**
+ * Restore a `storage`-kind backup (the tar of a project's bucket files) into a target project's
+ * own storage volume. The storage service reads files straight off disk per request, so no
+ * container restart is needed for them to appear — only the `storage.objects` database rows
+ * (restored separately, as part of a database backup/restore) make the gateway aware of them.
+ */
+export async function restoreStorageBackup(
+  backupId: string,
+  target: { id: string; slug: string }
+): Promise<{ restoredFrom: string; target: string }> {
+  const backup = await prisma.projectBackup.findUnique({ where: { id: backupId } })
+  if (!backup) throw new Error(`Backup ${backupId} not found`)
+  if (backup.kind !== 'storage') {
+    throw new Error(`Backup ${backupId} is a "${backup.kind}" backup, not storage.`)
+  }
+  if (backup.status !== 'completed') {
+    throw new Error(`Backup is "${backup.status}" and cannot be restored.`)
+  }
+
+  const volumePath = path.join(getProjectVolumesPath(target.slug), 'storage')
+  await fs.mkdir(volumePath, { recursive: true })
+
+  const { code, stderr } = await run('tar', ['xzf', backup.filePath, '-C', volumePath])
+  if (code !== 0) throw new Error(`Storage restore failed for ${target.slug}: ${stderr.slice(-400)}`)
+
+  await prisma.projectBackup.update({
+    where: { id: backup.id },
+    data: { restoreCount: { increment: 1 }, lastRestoredAt: new Date() },
+  })
+
+  return { restoredFrom: backup.fileName, target: target.slug }
+}
+
+/** Restore either kind of backup into a target project — the one entry point the routes call. */
+export async function restoreBackup(
+  backupId: string,
+  target: { id: string; slug: string; status: string },
+  options: { overwrite?: boolean } = {}
+): Promise<{ restoredFrom: string; target: string; tables?: number }> {
+  const backup = await prisma.projectBackup.findUnique({ where: { id: backupId } })
+  if (!backup) throw new Error(`Backup ${backupId} not found`)
+  if (backup.kind === 'storage') return restoreStorageBackup(backupId, target)
+  return restoreDatabaseBackup(backupId, target, options)
 }
 
 // ---------------------------------------------------------------------------
