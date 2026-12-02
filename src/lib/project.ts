@@ -296,6 +296,12 @@ export async function createProject(
       // sync so the panel's own services toggle reflects reality rather than assuming defaults.
       [ENABLED_SERVICES_KEY]: serializeEnabledGroups(requestedOptional),
 
+      // The storage service's local-file backend builds each object's on-disk path from this.
+      // Left unset (nobody had enabled storage at creation before #162), it builds a path with a
+      // leading slash and rejects every upload with "must be a relative path" — found by the
+      // trial-move dry run the moment storage was actually asked for and used.
+      STORAGE_TENANT_ID: slug,
+
       // Secrets - generated random values
       POSTGRES_PASSWORD: generateRandomString(32),
       JWT_SECRET: jwtSecret,
