@@ -85,7 +85,10 @@ def call(panel, method, path, token, body=None, raw_body=None, headers=None, tim
 
 def public_call(method, url, body=None, raw_body=None, headers=None, timeout=60):
     data = raw_body if raw_body is not None else (json.dumps(body).encode() if body is not None else None)
-    req = urllib.request.Request(url, data=data, method=method, headers=dict(headers or {}))
+    hdrs = dict(headers or {})
+    if body is not None and not any(k.lower() == 'content-type' for k in hdrs):
+        hdrs['Content-Type'] = 'application/json'
+    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
     ctx = ssl._create_unverified_context()
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:

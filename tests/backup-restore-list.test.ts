@@ -35,10 +35,17 @@ const LISTING = `;
 describe('filterRestoreList', () => {
   const out = filterRestoreList(LISTING).split('\n')
 
-  it('keeps every public entry, including a public table that is literally called auth', () => {
-    for (const needle of ['SCHEMA - public', 'TABLE public e2e_items', 'TABLE public auth', 'TABLE DATA public auth', 'FK CONSTRAINT public e2e_items']) {
+  it('keeps every public TABLE/data/constraint entry, including a public table literally called auth', () => {
+    for (const needle of ['TABLE public e2e_items', 'TABLE public auth', 'TABLE DATA public auth', 'FK CONSTRAINT public e2e_items']) {
       expect(out.some((l) => l.includes(needle)), needle).toBe(true)
     }
+  })
+
+  it('drops the public SCHEMA object itself — the target keeps its own, already-granted one', () => {
+    // Found by the trial-move dry run: replaying it (via --clean) silently wipes the USAGE grants
+    // the target's own init gave anon/authenticated/service_role, so every table 403s afterward.
+    expect(out.some((l) => /^\d+; \d+ \d+ SCHEMA - public/.test(l))).toBe(false)
+    expect(out.some((l) => /COMMENT - SCHEMA public/.test(l))).toBe(false)
   })
 
   it('keeps only the data of auth.users and auth.identities', () => {
@@ -65,8 +72,8 @@ describe('filterRestoreList', () => {
     expect(swapped.some((l) => l.includes('public t'))).toBe(true)
   })
 
-  it('leaves a dump with no auth entries untouched', () => {
-    const old = '1; 2615 2200 SCHEMA - public x\n2; 1259 1 TABLE public t x\n'
+  it('leaves a dump with no auth/storage entries untouched, aside from the public schema object', () => {
+    const old = '2; 1259 1 TABLE public t x\n3; 1259 1 TABLE DATA public t x\n'
     expect(filterRestoreList(old)).toBe(old)
   })
 

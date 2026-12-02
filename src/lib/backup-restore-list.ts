@@ -8,6 +8,16 @@
  * GoTrue answer 500; the same shape of failure applies to storage). So the restore replays
  * everything in `public`, plus only the DATA of a fixed list of tables per platform schema.
  *
+ * `public` itself has the same trap one level up, found by the trial-move dry run: `pg_dump`
+ * captures the SCHEMA object for `public` too (its own `CREATE SCHEMA`/owner/ACL entry, separate
+ * from the tables inside it), and `--clean` drops and recreates it — discarding the target's own
+ * already-correct schema-level grants (USAGE for anon/authenticated/service_role) that its own
+ * init set up, with no ACL in the dump to restore them (`--no-acl`). The result isn't a crash, it's
+ * silent: every table in `public` restores with its rows intact and PostgREST answers 401/403
+ * "permission denied for schema public" for all of them. So `public`'s own SCHEMA/COMMENT-ON-SCHEMA
+ * entries are dropped the same way auth/storage's are; every *table* entry in `public` still
+ * replays normally — only the schema object itself is left as the target's own.
+ *
  * `pg_restore -l` prints one entry per line (`12; 2615 16458 SCHEMA - auth owner`); feeding a
  * filtered copy back with `-L` replays only those entries. A dump with no entries for a schema
  * (an older backup, or a project with that service never enabled) passes through unchanged.
@@ -20,6 +30,9 @@ export const PLATFORM_DATA_TABLES: Record<string, string[]> = {
   // objects.bucket_id references buckets.id; load buckets first.
   storage: ['buckets', 'objects'],
 }
+
+/** Schemas whose own SCHEMA object (CREATE/OWNER/ACL) is never replayed — the target's own stands. */
+const NEVER_REPLAY_SCHEMA_OBJECT = new Set(['public', ...Object.keys(PLATFORM_DATA_TABLES)])
 
 // `<id>; <catalog oid> <object oid> <TYPE WORDS> <schema|-> <rest>`
 const ENTRY = /^\d+; \d+ \d+ ([A-Z][A-Z ]*[A-Z]) (\S+) ?(.*)$/
@@ -37,7 +50,7 @@ export function keepRestoreEntry(line: string): boolean {
   if (dataTables) {
     return type === 'TABLE DATA' && dataTables.includes(rest.split(' ')[0])
   }
-  if (schema === '-' && Object.keys(PLATFORM_DATA_TABLES).some((s) => new RegExp(`^(SCHEMA )?${s}(\\s|$)`).test(rest))) {
+  if (schema === '-' && [...NEVER_REPLAY_SCHEMA_OBJECT].some((s) => new RegExp(`^(SCHEMA )?${s}(\\s|$)`).test(rest))) {
     return false
   }
   return true
