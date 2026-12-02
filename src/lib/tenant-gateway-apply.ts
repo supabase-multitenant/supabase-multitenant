@@ -184,6 +184,15 @@ export async function reloadGateway(): Promise<void> {
  *
  * Returns the ports each tenant ended up on, plus the projects that could not be included — the
  * caller reports those rather than silently dropping a tenant.
+ *
+ * One tenant's join failing must never block every OTHER tenant from getting a working route.
+ * Before this, a single `docker network connect` failure — a ghost project row with no running
+ * container (#161), or an ordinary race with a concurrent delete tearing down a network mid-sync —
+ * threw out of the loop before `writeGatewayConfig`/`reloadGateway` ever ran, so NO tenant's config
+ * was rewritten: a brand-new project could deploy successfully and still 502 forever, because the
+ * sync its own creation triggered died partway through on an unrelated tenant. Found live by the
+ * trial-move dry run (2026-12-02): creating and deleting scratch projects back to back raced with
+ * exactly this.
  */
 export async function syncSharedGateway(): Promise<{
   tenants: number
@@ -195,20 +204,38 @@ export async function syncSharedGateway(): Promise<{
     throw new Error('Cannot build tenant hostnames: AUTH_URL is not set')
   }
 
-  const { tenants, skipped } = tenantInputsFromProjects(await projectsForGateway(), baseDomain)
+  const { tenants, skipped: unresolved } = tenantInputsFromProjects(await projectsForGateway(), baseDomain)
 
   if (tenants.length === 0) {
     // An empty tenant list would produce a gateway that answers nothing at all; leave the last
     // good config in place and let the caller surface the skipped list.
+    return { tenants: 0, ports: {}, skipped: unresolved }
+  }
+
+  const joined: TenantGatewayInput[] = []
+  const joinFailed: string[] = []
+  for (const tenant of tenants) {
+    try {
+      await connectTenantNetwork(tenant.slug)
+      joined.push(tenant)
+    } catch (error) {
+      joinFailed.push(tenant.slug)
+      console.error(
+        `Gateway sync: ${tenant.slug} could not join the network (stack not up, or a race with a ` +
+          `concurrent delete) — leaving it out of this config instead of aborting for everyone: ` +
+          `${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+  }
+  const skipped = [...unresolved, ...joinFailed]
+
+  if (joined.length === 0) {
+    // Nothing joined: writing an empty gateway would be worse than the config already in place.
     return { tenants: 0, ports: {}, skipped }
   }
 
-  for (const tenant of tenants) {
-    await connectTenantNetwork(tenant.slug)
-  }
-
-  const ports = await writeGatewayConfig(tenants)
+  const ports = await writeGatewayConfig(joined)
   await reloadGateway()
 
-  return { tenants: tenants.length, ports, skipped }
+  return { tenants: joined.length, ports, skipped }
 }
