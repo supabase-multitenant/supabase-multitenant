@@ -1,124 +1,107 @@
-# Feature Specification: Auth.js v5 integration
+# Feature Specification: Auth.js v5 Integration
 
-**Feature Directory**: `specs/003-authjs-integration`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: `next-auth@5` beta and `@auth/prisma-adapter` are already in `package.json`; most issues look built but are still open on GitHub. Check with `/speckit-converge`, then close what's done. 11 open / 0 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub milestone **Auth.js Integration**. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** milestone 2 — <https://github.com/supabase-multitenant/supabase-multitenant/milestone/2>
 
-## Goal
+**Feature Directory**: `specs/003-authjs-integration/`
+**Created**: 2026-12-10
+**Status**: Built, not closed. `next-auth@5` and `@auth/prisma-adapter` are in production (`src/auth.ts`), with Credentials, GitHub and Google providers and the JWT strategy. All 11 issues are still open on GitHub. Two things remain: the legacy `validateSession` helper is still referenced, and the cookie-domain story needs checking against #27.
+**Authority**: `.specify/memory/constitution.md`, ADR-0001 (`docs/adr/0001-authjs.md`)
+**Input**: Milestone description: "Auth.js v5 replaces the bespoke session auth; admin migrated." Issues #22–#32.
 
-Auth.js v5 replaces the bespoke session auth; admin migrated.
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - The existing admin signs in unchanged after the migration (Priority: P1)
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#27](https://github.com/supabase-multitenant/supabase-multitenant/issues/27) | Session cookie hardening + configurable domain for subdomain SSO | open | P1 | auth, security, deferred |
-| [#22](https://github.com/supabase-multitenant/supabase-multitenant/issues/22) | deps: upgrade next-auth v4 -> v5 (@beta) and add @auth/prisma-adapter | open | P2 | auth |
-| [#23](https://github.com/supabase-multitenant/supabase-multitenant/issues/23) | Prisma: add Auth.js models (Account, Session, VerificationToken) + User.role/emailVerified/image | open | P2 | auth |
-| [#24](https://github.com/supabase-multitenant/supabase-multitenant/issues/24) | Implement Auth.js config (providers, adapter, callbacks, session strategy) | open | P2 | auth |
-| [#25](https://github.com/supabase-multitenant/supabase-multitenant/issues/25) | Credentials provider with bcryptjs (preserve existing password hashes) | open | P2 | auth |
-| [#26](https://github.com/supabase-multitenant/supabase-multitenant/issues/26) | GitHub OAuth provider + env config + docs | open | P2 | auth |
-| [#28](https://github.com/supabase-multitenant/supabase-multitenant/issues/28) | Migrate API routes from bespoke validateSession to Auth.js auth() | open | P2 | auth |
-| [#29](https://github.com/supabase-multitenant/supabase-multitenant/issues/29) | Migrate existing admin (webboxes.com@gmail.com) into Auth.js User with role=owner | open | P2 | auth |
-| [#30](https://github.com/supabase-multitenant/supabase-multitenant/issues/30) | Wire login/register/logout pages to Auth.js | open | P2 | auth, ux |
-| [#31](https://github.com/supabase-multitenant/supabase-multitenant/issues/31) | Retire legacy session tables/code; update tests | open | P2 | auth |
-| [#32](https://github.com/supabase-multitenant/supabase-multitenant/issues/32) | Tests: credentials login, session gate, logout, OAuth callback (mocked) | open | P2 | auth |
+The platform owner signs in with the same email and password as before the switch. Their bcrypt hash was preserved, and their role shows up in the session (#25, #29).
 
-## User Scenarios & Testing
+**Why this priority**: a migration that locks out the only admin is an outage.
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: on a copy of the production control-plane DB, run the migration and sign in with the existing credentials. `auth()` returns `{id, email, role: owner}`.
 
-### US1 - Session cookie hardening + configurable domain for subdomain SSO (P1) — [#27](https://github.com/supabase-multitenant/supabase-multitenant/issues/27), open
+**Acceptance Scenarios**:
 
-**Acceptance**:
+1. **Given** a `$2b$12$` bcrypt hash from the legacy system, **When** the user signs in through the Credentials provider, **Then** sign-in succeeds.
+2. **Given** the migrated admin, **When** the session is read server-side, **Then** the role is `owner` and `emailVerified` is set.
 
-- Session shared across panel + Studio subdomain; verified with curl cookie jar.
+---
 
-### US2 - deps: upgrade next-auth v4 -> v5 (@beta) and add @auth/prisma-adapter (P2) — [#22](https://github.com/supabase-multitenant/supabase-multitenant/issues/22), open
+### User Story 2 - One auth path for every route and page (Priority: P1)
 
-**Acceptance**:
+Every protected API route and page uses Auth.js `auth()`. There's no second, bespoke session check (#24, #28, #30, #31).
 
-- `package.json` updated; `tsc --noEmit` clean; `npm test` green.
+**Why this priority**: two auth paths means two places to get it wrong, and the legacy path can't be revoked or audited the same way.
 
-### US3 - Prisma: add Auth.js models (Account, Session, VerificationToken) + User.role/emailVerified/image (P2) — [#23](https://github.com/supabase-multitenant/supabase-multitenant/issues/23), open
+**Independent Test**: `git grep validateSession` is empty. Every protected route returns 401 without a session and 2xx with one.
 
-**Acceptance**:
+**Acceptance Scenarios**:
 
-- `prisma db push` clean; migration tested against a throwaway DB; admin row preserved.
+1. **Given** no session, **When** any `src/app/api/**` mutating route is called, **Then** it returns 401. Platform-token routes return 401 without a valid bearer token.
+2. **Given** the login, register and logout pages, **When** a user signs in, **Then** they're redirected to the `next` target, and logout clears the session.
+3. **Given** the legacy `sessions` table and helpers, **When** the migration is verified, **Then** they're removed and the test suite is updated.
 
-### US4 - Implement Auth.js config (providers, adapter, callbacks, session strategy) (P2) — [#24](https://github.com/supabase-multitenant/supabase-multitenant/issues/24), open
+---
 
-**Acceptance**:
+### User Story 3 - Social sign-in for the panel (Priority: P2)
 
-- `auth()` returns `{user:{id,email,role}}`; route handler `[...nextauth]` mounted.
+A user can choose "Continue with GitHub" or "Continue with Google" when the provider is configured. The button is hidden when it isn't (#26, plus #110 for Google).
 
-### US5 - Credentials provider with bcryptjs (preserve existing password hashes) (P2) — [#25](https://github.com/supabase-multitenant/supabase-multitenant/issues/25), open
+**Why this priority**: a convenience and team-onboarding feature. Credentials already works.
 
-**Acceptance**:
+**Independent Test**: with `AUTH_GITHUB_ID/SECRET` set, the OAuth callback creates or links an `Account` row. With the values unset, the button doesn't render.
 
-- Existing `webboxes.com@gmail.com` can sign in via Credentials.
+**Acceptance Scenarios**:
 
-### US6 - GitHub OAuth provider + env config + docs (P2) — [#26](https://github.com/supabase-multitenant/supabase-multitenant/issues/26), open
+1. **Given** GitHub is configured, **When** a user completes the callback, **Then** an `Account` row is linked to their `User`.
+2. **Given** the panel runs behind the proxy, **When** a callback redirects, **Then** it uses the public origin (`AUTH_URL`), never `localhost` (#77, closed).
 
-**Acceptance**:
+---
 
-- OAuth callback creates/links an Account row; `.env.example` updated.
+### User Story 4 - One login covers the panel and every project's Studio (Priority: P2)
 
-### US7 - Migrate API routes from bespoke validateSession to Auth.js auth() (P2) — [#28](https://github.com/supabase-multitenant/supabase-multitenant/issues/28), open
+The session cookie is hardened (httpOnly, secure, sameSite=lax) and scoped so one sign-in works across the panel and `<slug>` Studio hosts (#27).
 
-**Acceptance**:
+**Why this priority**: without it, every Studio visit asks the user to sign in again.
 
-- No `validateSession` references remain; every protected route returns 401 without a session and 200 with one.
+**Independent Test**: with a curl cookie jar, sign in on the panel host, then request a project's Studio host and get 200 rather than a redirect to login.
 
-### US8 - Migrate existing admin (webboxes.com@gmail.com) into Auth.js User with role=owner (P2) — [#29](https://github.com/supabase-multitenant/supabase-multitenant/issues/29), open
+---
 
-**Acceptance**:
+### Edge Cases
 
-- Production admin signs in unchanged; role visible in session.
+- A user disabled while holding a valid JWT: the `jwt` callback re-reads the DB. Full revocation is #76 in spec 004.
+- A GitHub account whose email matches an existing credentials user: linking rules must not allow an account takeover.
+- Cookie name collisions with the legacy cookie. Fixed in `9fd2000` by renaming the cookie.
 
-### US9 - Wire login/register/logout pages to Auth.js (P2) — [#30](https://github.com/supabase-multitenant/supabase-multitenant/issues/30), open
-
-**Acceptance**:
-
-- End-to-end sign-in/out in the browser; redirect to `next` works.
-
-### US10 - Retire legacy session tables/code; update tests (P2) — [#31](https://github.com/supabase-multitenant/supabase-multitenant/issues/31), open
-
-**Acceptance**:
-
-- No dead auth code; test suite updated; `git grep validateSession` is empty.
-
-### US11 - Tests: credentials login, session gate, logout, OAuth callback (mocked) (P2) — [#32](https://github.com/supabase-multitenant/supabase-multitenant/issues/32), open
-
-**Acceptance**:
-
-- Vitest suite covering the four flows; CI-green locally.
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #27 (Session cookie hardening + configurable domain for subdomain SSO).
-- **FR-002**: The system MUST satisfy the acceptance test of #22 (deps: upgrade next-auth v4 -> v5 (@beta) and add @auth/prisma-adapter).
-- **FR-003**: The system MUST satisfy the acceptance test of #23 (Prisma: add Auth.js models (Account, Session, VerificationToken) + User.role/emailVerified/image).
-- **FR-004**: The system MUST satisfy the acceptance test of #24 (Implement Auth.js config (providers, adapter, callbacks, session strategy)).
-- **FR-005**: The system MUST satisfy the acceptance test of #25 (Credentials provider with bcryptjs (preserve existing password hashes)).
-- **FR-006**: The system MUST satisfy the acceptance test of #26 (GitHub OAuth provider + env config + docs).
-- **FR-007**: The system MUST satisfy the acceptance test of #28 (Migrate API routes from bespoke validateSession to Auth.js auth()).
-- **FR-008**: The system MUST satisfy the acceptance test of #29 (Migrate existing admin (webboxes.com@gmail.com) into Auth.js User with role=owner).
-- **FR-009**: The system MUST satisfy the acceptance test of #30 (Wire login/register/logout pages to Auth.js).
-- **FR-010**: The system MUST satisfy the acceptance test of #31 (Retire legacy session tables/code; update tests).
-- **FR-011**: The system MUST satisfy the acceptance test of #32 (Tests: credentials login, session gate, logout, OAuth callback (mocked)).
+- **FR-001**: The panel MUST authenticate exclusively through Auth.js v5 (`src/auth.ts`).
+- **FR-002**: Existing bcrypt password hashes MUST keep working.
+- **FR-003**: The session MUST carry `id`, `email` and `role`. System authority is re-read from the DB on each request, never trusted from the token.
+- **FR-004**: OAuth providers MUST appear only when fully configured.
+- **FR-005**: The session cookie MUST be httpOnly and secure, with a configurable parent domain.
+- **FR-006**: No legacy session code may remain.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **User**: account with `role`, `emailVerified`, `image`, `disabled`.
+- **Account**: a linked OAuth identity.
+- **VerificationToken**: Auth.js tokens.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: `git grep validateSession` returns nothing.
+- **SC-002**: The Vitest suite covers credentials login, the session gate, logout and the mocked OAuth callback (#32).
+- **SC-003**: All 11 milestone issues are closed with evidence.
+
+## Assumptions
+
+- The JWT strategy is final for Credentials (ADR-0001). Revocation is handled by `sessionVersion` (#76, spec 004).
+
+## Notes
+
+- Verified 2026-12-10: `src/auth.ts` imports the Google and GitHub providers and sets `session: { strategy: 'jwt', maxAge: 24h }`. `validateSession` is still referenced in `src/lib/api-auth.ts`, `src/lib/auth.ts` and the Studio gateway route, which blocks #28 and #31.
+- Related commits: `5d8821b` (one session across panel and Studio), `9fd2000` (cookie rename), `1ea246e` (invite-gated registration).

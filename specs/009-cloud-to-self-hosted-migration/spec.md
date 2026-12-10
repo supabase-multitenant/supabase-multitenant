@@ -1,187 +1,125 @@
-# Feature Specification: Cloud to self-hosted migration and app hosting
+# Feature Specification: Cloud to Self-Hosted Migration & App Hosting
 
-**Feature Directory**: `specs/009-cloud-to-self-hosted-migration`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: in progress. The backup/restore migration mechanics were proven in a synthetic trial move on 2026-12 (`scripts/migration-dry-run.py`). No real project has been moved yet: that needs the owner's go-ahead. 14 open / 1 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub milestone **Cloud to self-hosted migration & app hosting** plus #107. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** milestone 8 — <https://github.com/supabase-multitenant/supabase-multitenant/milestone/8>
 
-## Goal
+**Feature Directory**: `specs/009-cloud-to-self-hosted-migration/`
+**Created**: 2026-12-10
+**Status**: In progress. Backup and restore are the migration primitive (#101, closed), and export/import exists (#127). A **synthetic trial move** (`scripts/migration-dry-run.py`, 2026-12) proved that password hashes, RLS, SECURITY DEFINER functions, row counts and checksums survive project → export → import → restore. No real project has moved. The real move waits on the owner (decision: "trial move first").
+**Authority**: `.specify/memory/constitution.md` (IV. data safety), `docs/backups.md`, spec 011 (#150), spec 010
+**Input**: Milestone description: "Move real projects off Supabase Cloud onto our own infrastructure, then reuse the same pipeline to stand up the apps that are waiting." Issues #90–#103, #107.
 
-Move real projects off Supabase Cloud onto our own infrastructure, then reuse the same pipeline to stand up the apps that have been waiting in line. First target: all0e.com (14 migrations, Postgres 17, avatars storage bucket, RLS, LiveKit webhooks).
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - A cloud project's data, roles and end users arrive intact (Priority: P1)
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#90](https://github.com/supabase-multitenant/supabase-multitenant/issues/90) | Migration: export harness for a Supabase Cloud project (schema, data, roles, extensions) | open | P2 | migration |
-| [#91](https://github.com/supabase-multitenant/supabase-multitenant/issues/91) | Migration: import a cloud dump into a self-hosted project (schema, data, roles, extensions) | open | P2 | migration |
-| [#92](https://github.com/supabase-multitenant/supabase-multitenant/issues/92) | Migration: Auth (GoTrue) — users, identities, password hashes, providers, JWT secret | open | P2 | auth, migration |
-| [#93](https://github.com/supabase-multitenant/supabase-multitenant/issues/93) | Migration: Storage — buckets, objects and storage RLS policies | open | P2 | migration |
-| [#94](https://github.com/supabase-multitenant/supabase-multitenant/issues/94) | Migration: Edge Functions — source, secrets and deploy | open | P2 | migration |
-| [#95](https://github.com/supabase-multitenant/supabase-multitenant/issues/95) | Migration: mint API keys + re-point clients (anon / service_role JWTs) | open | P2 | migration |
-| [#96](https://github.com/supabase-multitenant/supabase-multitenant/issues/96) | Migration: Realtime parity (publications, replication, websocket URL) | open | P2 | migration |
-| [#97](https://github.com/supabase-multitenant/supabase-multitenant/issues/97) | Migration: verification harness (row counts, RLS assertions, auth + storage checks) | open | P2 | migration |
-| [#98](https://github.com/supabase-multitenant/supabase-multitenant/issues/98) | Migration: cutover runbook + rollback plan | open | P2 | docs, migration |
-| [#99](https://github.com/supabase-multitenant/supabase-multitenant/issues/99) | All0e: end-to-end migration dry run of the All0e Supabase project | open | P2 | migration |
-| [#100](https://github.com/supabase-multitenant/supabase-multitenant/issues/100) | All0e: client re-point + regression (web + Android APK) | open | P2 | migration |
-| [#102](https://github.com/supabase-multitenant/supabase-multitenant/issues/102) | Platform: pin + upgrade path for the managed Supabase core images | open | P2 | platform |
-| [#103](https://github.com/supabase-multitenant/supabase-multitenant/issues/103) | Platform: "host a new app" flow (stable domains, secrets, one-click deploy) | open | P2 | ux, platform |
-| [#107](https://github.com/supabase-multitenant/supabase-multitenant/issues/107) | Backups: continuous WAL archiving for true point-in-time recovery | open | P2 | migration, platform |
-| [#101](https://github.com/supabase-multitenant/supabase-multitenant/issues/101) | Platform: per-project backup + restore + point-in-time recovery | closed | P2 | platform |
+An operator exports a Supabase Cloud project (schema, data, roles, extensions, `auth`, `storage` metadata) and imports it into a fresh self-hosted project. Every table's row count matches, and every migrated end user signs in with their original password (#90, #91, #92).
 
-## User Scenarios & Testing
+**Why this priority**: it's the reason the milestone exists. A move that loses users is not a move.
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: `scripts/migration-dry-run.py` already does this on synthetic data across two scratch projects. The next step is the same run against a read-only export of the All0e cloud project into a scratch project (#99).
 
-### US1 - Migration: export harness for a Supabase Cloud project (schema, data, roles, extensions) (P2) — [#90](https://github.com/supabase-multitenant/supabase-multitenant/issues/90), open
+**Acceptance Scenarios**:
 
-A repeatable, read-only-first export of everything a Supabase Cloud project carries, so a
-migration is a reviewed artifact and not a one-off shell session.
+1. **Given** an export bundle (`manifest.json` + dump), **When** it's imported, **Then** per-table row counts equal the manifest.
+2. **Given** a migrated user, **When** they sign in against the self-hosted `/auth/v1/token` with their original password, **Then** they get a session, and refresh works.
+3. **Given** RLS policies and SECURITY DEFINER functions in `public`, **When** they're restored, **Then** they behave identically for `anon` and `authenticated`. Restore must never strip `public`'s own grants (fixed in `855c21c`).
+4. **Given** an extension missing in the self-hosted image, **When** import starts, **Then** it fails before writing anything and names the extension.
 
-**Acceptance**:
+---
 
-- Harness runs against All0e's cloud project and produces a manifest whose row counts match
-  the source.
+### User Story 2 - Files, functions and realtime keep working after the move (Priority: P1)
 
-### US2 - Migration: import a cloud dump into a self-hosted project (schema, data, roles, extensions) (P2) — [#91](https://github.com/supabase-multitenant/supabase-multitenant/issues/91), open
+Storage buckets, objects and storage policies (#93), Edge Functions with their secrets (#94), and realtime publications (#96) behave as they did on Cloud.
 
-Restore an export bundle into a project provisioned by supabase-multitenant.
+**Why this priority**: All0e uses avatars (storage), rooms and presence (realtime), and webhooks. Missing any of these breaks the app.
 
-**Acceptance**:
+**Independent Test**: after import, a signed URL for a migrated avatar returns the same bytes. A function answers a fixture request identically. A subscribed client receives an insert on a migrated table.
 
-- Restored project serves the same schema; row counts match the manifest.
+**Acceptance Scenarios**:
 
-### US3 - Migration: Auth (GoTrue) — users, identities, password hashes, providers, JWT secret (P2) — [#92](https://github.com/supabase-multitenant/supabase-multitenant/issues/92), open
+1. **Given** migrated buckets, **When** objects are listed, **Then** counts and checksums match the source. This depends on #163 (spec 001) being fixed.
+2. **Given** a migrated function, **When** it's invoked with a user JWT, **Then** `auth.uid()` resolves inside it.
+3. **Given** `supabase_realtime` publication membership, **When** a row changes, **Then** subscribers receive it.
 
-Existing users must be able to sign in to the self-hosted stack with their current credentials.
+---
 
-**Acceptance**:
+### User Story 3 - The migration proves itself or fails loudly (Priority: P1)
 
-- A migrated user signs in against the self-hosted endpoint with their original password.
+A verification harness compares row counts, sequences, extensions and policy counts. It runs RLS allow/deny assertions with `anon` and `authenticated`, plus auth and storage checks, and emits a pass/fail report (#97).
 
-### US4 - Migration: Storage — buckets, objects and storage RLS policies (P2) — [#93](https://github.com/supabase-multitenant/supabase-multitenant/issues/93), open
+**Why this priority**: constitution III. "Looks fine" is not evidence.
 
-Files keep working after the move.
+**Independent Test**: run the harness against a deliberately broken import (a dropped policy). It fails and names the policy.
 
-**Acceptance**:
+---
 
-- Object count + checksums match; a signed URL for a migrated avatar returns the same bytes.
+### User Story 4 - Cutover can be executed at a chosen hour, and undone (Priority: P1)
 
-### US5 - Migration: Edge Functions — source, secrets and deploy (P2) — [#94](https://github.com/supabase-multitenant/supabase-multitenant/issues/94), open
+A runbook covers the freeze window, final delta sync, endpoint swap, client config rollout, smoke tests, and a **rehearsed** rollback that keeps the Cloud project authoritative until verification passes (#98). Clients get new keys or URLs (#95). Then All0e is moved for real: dry run (#99), client re-point and regression on web and Android (#100).
 
-Serverless functions keep serving from the self-hosted stack.
+**Why this priority**: real users. Rollback must be exercised before the real cutover.
 
-**Acceptance**:
+**Independent Test**: execute the runbook against a scratch target including the rollback, and record timings.
 
-- Each function responds identically to the cloud deployment for a fixture request.
+**Acceptance Scenarios**:
 
-### US6 - Migration: mint API keys + re-point clients (anon / service_role JWTs) (P2) — [#95](https://github.com/supabase-multitenant/supabase-multitenant/issues/95), open
+1. **Given** the cloud project is still authoritative, **When** verification fails, **Then** rollback is reverting the client config, and the cloud remains intact.
+2. **Given** the owner's go-ahead, **When** All0e cuts over, **Then** the web app and the signed Android APK pass the regression list (sign-in, rooms, avatars, notifications, LiveKit webhooks, admin audit).
 
-Apps talk to the new endpoint.
+---
 
-**Acceptance**:
+### User Story 5 - Durability and version drift are owned (Priority: P2)
 
-- A client using the new keys performs an authenticated query and an RLS-guarded read.
+Continuous WAL archiving gives true point-in-time recovery (#107). The core image version per project is visible, with a documented upgrade path (#102).
 
-### US7 - Migration: Realtime parity (publications, replication, websocket URL) (P2) — [#96](https://github.com/supabase-multitenant/supabase-multitenant/issues/96), open
+**Independent Test**: destroy a project's data and restore to a timestamp between two writes. The first write is present and the second is not.
 
-Live subscriptions keep working (All0e uses rooms/presence).
+---
 
-**Acceptance**:
+### User Story 6 - Standing up a new app takes ten minutes (Priority: P3)
 
-- A subscribed client receives an insert/update on a migrated table.
+A new app gets a stable domain, injected secrets, and a generated `.env` with its project's keys, deployed through the existing edge (#103).
 
-### US8 - Migration: verification harness (row counts, RLS assertions, auth + storage checks) (P2) — [#97](https://github.com/supabase-multitenant/supabase-multitenant/issues/97), open
+---
 
-Prove the migration succeeded instead of assuming it.
+### Edge Cases
 
-**Acceptance**:
+- A source on a different Postgres major than the target image: refused, or handled with `pg_dump` matching the source version.
+- Cloud-only roles or extensions (for example `supabase_admin` ownership): mapped, never replayed as DDL over platform-managed schemas (`backup-restore-list.ts`).
+- Users who signed up on Cloud during the freeze window: caught by the final delta sync.
+- JWT secret strategy: reuse the Cloud secret (clients only change the URL) or mint new keys (clients change keys too). Choose per app and document it.
 
-- The harness fails loudly on a deliberately broken migration.
-
-### US9 - Migration: cutover runbook + rollback plan (P2) — [#98](https://github.com/supabase-multitenant/supabase-multitenant/issues/98), open
-
-A migration you can execute at a chosen hour, and undo.
-
-**Acceptance**:
-
-- A dry run executes the runbook end-to-end and the rollback is exercised at least once.
-
-### US10 - All0e: end-to-end migration dry run of the All0e Supabase project (P2) — [#99](https://github.com/supabase-multitenant/supabase-multitenant/issues/99), open
-
-**Acceptance**:
-
-- Scratch project passes the verification harness; report reviewed before any cutover.
-
-### US11 - All0e: client re-point + regression (web + Android APK) (P2) — [#100](https://github.com/supabase-multitenant/supabase-multitenant/issues/100), open
-
-The live apps run against the self-hosted backend.
-
-**Acceptance**:
-
-- Documented regression pass with evidence on both web and the physical device.
-
-### US12 - Platform: pin + upgrade path for the managed Supabase core images (P2) — [#102](https://github.com/supabase-multitenant/supabase-multitenant/issues/102), open
-
-Version drift across projects must be visible and intentional.
-
-**Acceptance**:
-
-- Admin overview lists core version per project; upgrade doc exists and is exercised.
-
-### US13 - Platform: "host a new app" flow (stable domains, secrets, one-click deploy) (P2) — [#103](https://github.com/supabase-multitenant/supabase-multitenant/issues/103), open
-
-Make standing up one of the apps waiting in line a 10-minute job.
-
-**Acceptance**:
-
-- A brand-new app is deployed, reachable on its own domain, and talking to its project's
-  Postgres/Auth end to end.
-
-### US14 - Backups: continuous WAL archiving for true point-in-time recovery (P2) — [#107](https://github.com/supabase-multitenant/supabase-multitenant/issues/107), open
-
-Split out of #101, which shipped scheduled **logical** backups with retention.
-
-**Acceptance**:
-
-- Kill a project's data, restore to a timestamp *between* two basebackups, verify the data.
-
-### US15 - Platform: per-project backup + restore + point-in-time recovery (P2) — [#101](https://github.com/supabase-multitenant/supabase-multitenant/issues/101), done (closed)
-
-Self-hosting means owning the durability story — this is a prerequisite for hosting anything
-we care about.
-
-**Acceptance**:
-
-- Restore a project from backup into a fresh project and verify with the harness.
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #90 (Migration: export harness for a Supabase Cloud project (schema, data, roles, extensions)).
-- **FR-002**: The system MUST satisfy the acceptance test of #91 (Migration: import a cloud dump into a self-hosted project (schema, data, roles, extensions)).
-- **FR-003**: The system MUST satisfy the acceptance test of #92 (Migration: Auth (GoTrue) — users, identities, password hashes, providers, JWT secret).
-- **FR-004**: The system MUST satisfy the acceptance test of #93 (Migration: Storage — buckets, objects and storage RLS policies).
-- **FR-005**: The system MUST satisfy the acceptance test of #94 (Migration: Edge Functions — source, secrets and deploy).
-- **FR-006**: The system MUST satisfy the acceptance test of #95 (Migration: mint API keys + re-point clients (anon / service_role JWTs)).
-- **FR-007**: The system MUST satisfy the acceptance test of #96 (Migration: Realtime parity (publications, replication, websocket URL)).
-- **FR-008**: The system MUST satisfy the acceptance test of #97 (Migration: verification harness (row counts, RLS assertions, auth + storage checks)).
-- **FR-009**: The system MUST satisfy the acceptance test of #98 (Migration: cutover runbook + rollback plan).
-- **FR-010**: The system MUST satisfy the acceptance test of #99 (All0e: end-to-end migration dry run of the All0e Supabase project).
-- **FR-011**: The system MUST satisfy the acceptance test of #100 (All0e: client re-point + regression (web + Android APK)).
-- **FR-012**: The system MUST satisfy the acceptance test of #102 (Platform: pin + upgrade path for the managed Supabase core images).
-- **FR-013**: The system MUST satisfy the acceptance test of #103 (Platform: "host a new app" flow (stable domains, secrets, one-click deploy)).
-- **FR-014**: The system MUST satisfy the acceptance test of #107 (Backups: continuous WAL archiving for true point-in-time recovery).
+- **FR-001**: Export MUST be read-only against the source and produce a reviewed bundle with a row-count manifest.
+- **FR-002**: Import MUST replay `auth.users`, `auth.identities`, `storage.buckets` and `storage.objects` data, and MUST NOT replay platform-managed DDL.
+- **FR-003**: Import MUST verify extensions before writing.
+- **FR-004**: Every migration MUST pass the verification harness before cutover.
+- **FR-005**: Rollback MUST be rehearsed at least once before a real cutover.
+- **FR-006**: A real migration MUST NOT start without the owner's direct go-ahead.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **ExportBundle**: manifest (tables, row counts, extensions, roles, buckets, functions) + database dump + storage archive.
+- **VerificationReport**: per-check pass/fail, attached to a migration run.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: 100% of row counts match after import.
+- **SC-002**: A sample of migrated users signs in with their original passwords.
+- **SC-003**: The harness fails on every deliberately injected defect.
+- **SC-004**: All0e runs on self-hosted infrastructure with a documented regression pass, and Cloud is kept until sign-off.
+
+## Assumptions
+
+- All0e (Postgres 17, 14 migrations) is the first real target, and webboxes.ai is second.
+- The trial move ran on synthetic data only. No real data has been touched.
+
+## Notes
+
+- Built: `src/lib/backup.ts` (multi-schema dump, kind-dispatched restore, storage import and restore), `backup-restore-list.ts` (filtered `pg_restore`), checksum-verified download and import, `scripts/migration-dry-run.py`.
+- Blocking: #163 (storage upload) for US2.

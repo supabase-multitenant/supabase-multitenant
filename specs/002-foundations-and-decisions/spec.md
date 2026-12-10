@@ -1,77 +1,89 @@
-# Feature Specification: Foundations and decisions
+# Feature Specification: Foundations & Decisions
 
-**Feature Directory**: `specs/002-foundations-and-decisions`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: the ADRs exist (`docs/adr/0001`–`0003`); the GitHub issues were never closed. Run `/speckit-converge` before treating any story as open work. 4 open / 0 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub milestone **Foundations & Decisions**. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** milestone 1 — <https://github.com/supabase-multitenant/supabase-multitenant/milestone/1>
 
-## Goal
+**Feature Directory**: `specs/002-foundations-and-decisions/`
+**Created**: 2026-12-10
+**Status**: Mostly done in practice. ADR-0001 and ADR-0003 are Accepted. ADR-0002 is still *Proposed* and needs the owner's sign-off. All four issues are still open on GitHub.
+**Authority**: `.specify/memory/constitution.md`
+**Input**: Milestone description: "ADRs and an Auth.js v5 spike proven on this stack." Issues #21, #68, #69, #70.
 
-ADRs and an Auth.js v5 spike proven on this stack.
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - Architecture decisions are written before they are built (Priority: P1)
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#21](https://github.com/supabase-multitenant/supabase-multitenant/issues/21) | Spike: Auth.js v5 on Next 15.5 + React 19 + Prisma 6 (credentials + GitHub) | open | P2 | auth |
-| [#68](https://github.com/supabase-multitenant/supabase-multitenant/issues/68) | ADR-0001: adopt Auth.js v5 + Prisma adapter (replace bespoke session auth) | open | P2 | auth, docs |
-| [#69](https://github.com/supabase-multitenant/supabase-multitenant/issues/69) | ADR-0002: system DB topology — control plane vs provisioned supabase-multitenant-system-main-db | open | P2 | system-db, docs |
-| [#70](https://github.com/supabase-multitenant/supabase-multitenant/issues/70) | Project conventions: labels, milestones, branch naming, CHANGELOG, PR template | open | P2 | docs |
+A maintainer or agent about to change auth, the system database or the infrastructure plane finds the governing decision in `docs/adr/`, with its context, options and consequences, before writing code.
 
-## User Scenarios & Testing
+**Why this priority**: every later milestone (Auth.js, system DB, shared plane) rests on one of these decisions. Undocumented decisions get re-litigated by every new agent.
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: for each of auth, system DB and shared plane, `docs/adr/` holds an ADR with a status line. An Accepted ADR names the issue that implemented it.
 
-### US1 - Spike: Auth.js v5 on Next 15.5 + React 19 + Prisma 6 (credentials + GitHub) (P2) — [#21](https://github.com/supabase-multitenant/supabase-multitenant/issues/21), open
+**Acceptance Scenarios**:
 
-Prove Auth.js v5 works in this exact stack before committing M1.
+1. **Given** ADR-0001 (Auth.js v5 + Prisma adapter, #68), **When** a reader checks the code, **Then** `src/auth.ts` implements it, with the JWT strategy chosen in the spike.
+2. **Given** ADR-0002 (system DB topology, #69) is *Proposed*, **When** the owner signs off on option A or C, **Then** its status becomes Accepted and spec 005 plans against it.
+3. **Given** ADR-0003 (shared plane), **When** a reader opens it, **Then** it links the plan and spec 010.
 
-**Acceptance**:
+---
 
-- Login/logout works locally; session readable server-side; no React 19/Next 15 breakage.
-- Findings appended here.
+### User Story 2 - The auth stack is proven before migrating (Priority: P1)
 
-### US2 - ADR-0001: adopt Auth.js v5 + Prisma adapter (replace bespoke session auth) (P2) — [#68](https://github.com/supabase-multitenant/supabase-multitenant/issues/68), open
+Before replacing the bespoke session system, a spike proves Auth.js v5 works on Next 15.5, React 19 and Prisma 6 with Credentials and GitHub (#21).
 
-The panel uses a bespoke session system (`src/lib/auth.ts`, `sessions` table). We need full auth via Auth.js.
+**Why this priority**: it de-risks milestone 2. A breaking framework incompatibility found mid-migration would have taken the panel down.
 
-**Acceptance**:
+**Independent Test**: sign in and out locally with credentials, read the session server-side via `auth()`, and complete a GitHub callback.
 
-- ADR committed under `docs/adr/0001-authjs.md`.
+**Acceptance Scenarios**:
 
-### US3 - ADR-0002: system DB topology — control plane vs provisioned supabase-multitenant-system-main-db (P2) — [#69](https://github.com/supabase-multitenant/supabase-multitenant/issues/69), open
+1. **Given** the spike branch, **When** a user signs in with credentials, **Then** `auth()` returns the user server-side with no React 19 or Next 15 breakage.
+2. **Given** the spike's findings, **When** ADR-0001 is written, **Then** it records the session-strategy decision: JWT, because Credentials doesn't support database sessions.
 
-On first init we must create a system DB `supabase-multitenant-system-main-db` that holds ADMIN/settings/users and an index of every managed DB.
+---
 
-**Acceptance**:
+### User Story 3 - Repo conventions are explicit (Priority: P2)
 
-- ADR committed under `docs/adr/0002-system-db.md`; owner sign-off noted.
+A contributor knows the labels, milestones, branch naming (`feat/|fix/|chore/`), the CHANGELOG rule and the PR template with its verification checklist (#70).
 
-### US4 - Project conventions: labels, milestones, branch naming, CHANGELOG, PR template (P2) — [#70](https://github.com/supabase-multitenant/supabase-multitenant/issues/70), open
+**Why this priority**: it keeps multi-agent work reviewable. It's cheap and mostly already in place.
 
-Set up repo conventions: labels + milestones (done via backlog), branch naming `feat/|fix/|chore/`, a CHANGELOG, and a PR template with the verification checklist.
+**Independent Test**: `.github/pull_request_template.md`, `CHANGELOG.md` and the label set exist. `CONTRIBUTING` or the README documents the branch and commit conventions.
 
-**Acceptance**:
+**Acceptance Scenarios**:
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+1. **Given** a new PR, **When** it's opened, **Then** the template asks for the verification evidence: `tsc`, `vitest`, and `scripts/e2e-platform.py` where relevant.
 
-## Requirements
+---
+
+### Edge Cases
+
+- A decision that is reversed later gets a new ADR that supersedes the old one. The old ADR is never edited in place.
+- An ADR left in *Proposed* for months (ADR-0002) blocks its milestone. The map lists it under "Not yet decided".
+
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #21 (Spike: Auth.js v5 on Next 15.5 + React 19 + Prisma 6 (credentials + GitHub)).
-- **FR-002**: The system MUST satisfy the acceptance test of #68 (ADR-0001: adopt Auth.js v5 + Prisma adapter (replace bespoke session auth)).
-- **FR-003**: The system MUST satisfy the acceptance test of #69 (ADR-0002: system DB topology — control plane vs provisioned supabase-multitenant-system-main-db).
-- **FR-004**: The system MUST satisfy the acceptance test of #70 (Project conventions: labels, milestones, branch naming, CHANGELOG, PR template).
+- **FR-001**: Every architecture-level choice MUST have an ADR in `docs/adr/NNNN-*.md` with a Status, Date and Issue.
+- **FR-002**: An ADR's status MUST be one of Proposed, Accepted or Superseded. Accepting one that needs the owner requires the owner's sign-off.
+- **FR-003**: The PR template MUST include the verification checklist.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **ADR**: a decision record with context, options, decision, consequences, status and the issue it came from.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: ADR-0001, 0002 and 0003 all have status Accepted, or a superseding ADR.
+- **SC-002**: Issues #21, #68, #69 and #70 are closed with links to the commit or ADR that satisfies each.
+
+## Assumptions
+
+- The Auth.js spike's results live in ADR-0001 and the production `src/auth.ts`. No separate spike branch has to survive.
+
+## Notes
+
+- Current state (verified 2026-12-10): `docs/adr/0001-authjs.md` is Accepted, `0002-system-db.md` is Proposed and needs the owner's sign-off, and `0003-shared-infrastructure-plane.md` is Accepted. `.github/pull_request_template.md` and `CHANGELOG.md` exist.
+- Next step: close #21, #68 and #70 with evidence, and ask the owner to decide ADR-0002 (#69).

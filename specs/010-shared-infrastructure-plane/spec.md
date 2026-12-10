@@ -1,186 +1,122 @@
-# Feature Specification: Shared infrastructure plane (ADR-0003)
+# Feature Specification: Shared Infrastructure Plane (ADR-0003)
 
-**Feature Directory**: `specs/010-shared-infrastructure-plane`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: Phase 0 is done; the shared gateway runs in production. Phases 1–6 are open. Plan: `docs/plans/2026-09-23-shared-infrastructure-plane.md`. 9 open / 1 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub milestone **Shared infrastructure plane**. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** milestone 9 — <https://github.com/supabase-multitenant/supabase-multitenant/milestone/9> · epic #118
 
-## Goal
+**Feature Directory**: `specs/010-shared-infrastructure-plane/`
+**Created**: 2026-12-10
+**Status**: In progress.
+- Phase 0 (boundary invariant, #119) is closed.
+- Phase 1 (one shared gateway, #120) runs in production. One Envoy serves all tenants with one listener per tenant, and since `0daee48` a broken tenant is skipped instead of blocking the rest. Its issue is still open.
+- Phase 4 (on-demand services, #123) is largely built: slim compose at creation, service groups, the idle reaper, `enabledServices` at creation.
+- Hibernate (#126) is built as pause/resume. Export/import (#127) is built.
+- Phases 2, 3, 5 and 6 are open.
+**Authority**: `.specify/memory/constitution.md` (I, II), ADR-0003, plan `docs/plans/2026-09-23-shared-infrastructure-plane.md`, `docs/reference/service-footprint.md`
+**Input**: Milestone description: "stand the platform up once (gateway, pooler, dashboard, imgproxy) and make a new project add only a database plus the services bound to it." Issues #118–#127.
 
-Implements ADR-0003: stand the platform up once (gateway, pooler, dashboard, imgproxy) and make a new project add only a database plus the services that cannot multiplex. This is the product's stated purpose and now the critical path.
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - A new project costs a database, not a whole stack (Priority: P1)
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | P1 | enhancement, security, platform |
-| [#118](https://github.com/supabase-multitenant/supabase-multitenant/issues/118) | Platform: shared infrastructure plane — one gateway/pooler/dashboard, per-tenant databases (ADR-0003) | open | P2 | migration, platform |
-| [#120](https://github.com/supabase-multitenant/supabase-multitenant/issues/120) | Phase 1 — hoist the API gateway into one shared gateway | open | P2 | platform |
-| [#121](https://github.com/supabase-multitenant/supabase-multitenant/issues/121) | Phase 2 — hoist the Supavisor pooler and imgproxy | open | P2 | platform |
-| [#122](https://github.com/supabase-multitenant/supabase-multitenant/issues/122) | Phase 3 — one Studio for all projects (highest isolation risk) | open | P2 | platform |
-| [#123](https://github.com/supabase-multitenant/supabase-multitenant/issues/123) | Phase 4 — provision data-plane services on demand | open | P2 | platform |
-| [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124) | Phase 6 — migrate the existing four projects | open | P2 | platform |
-| [#125](https://github.com/supabase-multitenant/supabase-multitenant/issues/125) | Phase 5 — single points of failure + tenant-isolation suite | open | P2 | platform |
-| [#126](https://github.com/supabase-multitenant/supabase-multitenant/issues/126) | Feature: hibernate / pause a project (like Supabase Cloud), restore quickly | open | P2 | enhancement, ux, platform |
-| [#119](https://github.com/supabase-multitenant/supabase-multitenant/issues/119) | Phase 0 — shared-plane boundary as a tested invariant | closed | P2 | platform |
+Creating a project starts only `db`, `auth` and `rest` (plus the services asked for). Gateway, pooler, imgproxy and dashboard are shared (#118, #123).
 
-## User Scenarios & Testing
+**Why this priority**: measured at 1,616.8 MiB and 11 containers per idle project, 10 projects would need 15.8 GiB. This is the product's reason to exist.
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: create a project, then count its containers with `docker ps` (not a claim) and assert 3. Enable realtime and assert exactly +1. Disable it and the container stops with its data kept.
 
-### US1 - Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore (P1) — [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127), open
+**Acceptance Scenarios**:
 
-Requested by the owner, to match **supabase.com Cloud**: easy **export / download** of a backup
-artifact, and easy **import** of an artifact back into a project. Fast experimentation needs both —
-take a snapshot, pull it down, push it back somewhere else.
+1. **Given** a new project with no optional services, **When** it's created, **Then** 2–3 containers run.
+2. **Given** an **existing** project whose compose was slimmed, **When** storage is enabled, **Then** the service is added back to its compose and started. This is still open: `applyServiceGroups` can only start services already in the file.
 
-**Acceptance**:
+---
 
-- A backup created in the panel downloads as a file whose `sha256` matches the stored value.
-- That same file re-imports into a *different* project and restores successfully.
-- A corrupted upload is **rejected** on sha256 mismatch, not restored.
-- A user without backup permission can neither download nor import.
+### User Story 2 - One gateway routes every tenant, and one bad tenant can't take it down (Priority: P1) — in production
 
-### US2 - Platform: shared infrastructure plane — one gateway/pooler/dashboard, per-tenant databases (ADR-0003) (P2) — [#118](https://github.com/supabase-multitenant/supabase-multitenant/issues/118), open
+A request to `<slug>` API host reaches only that tenant's services. A tenant that fails to join the gateway network is logged and skipped. Every other tenant keeps routing (#120).
 
-This is the reason the product exists: reproduce the **Supabase Cloud** model on our own hardware —
-the platform stands up **once**, and each new project adds **only a database plus the services that
-must be bound to it**.
+**Why this priority**: the shared gateway is a single point of failure by design. Its blast radius must be one tenant.
 
-The inherited fork design copies the *entire* stack per project. Measured on one idle project
-(11 containers, **1,616.8 MiB**):
+**Independent Test**: break one tenant's network deliberately, then run `POST /api/gateway/sync`. Every other tenant still answers, and the broken one appears in `skipped`.
 
-```
-studio 278.9 · realtime 257.6 · pooler 253.9 · storage 180.2 · db 152.4
-meta   111.9 · functions 103.5 · imgproxy 93.8 · api-gw 93.8 · rest 51.1 · auth 39.7
-```
+**Acceptance Scenarios**:
 
-At idle: 10 projects → **15.8 GiB / 110 containers**; 50 projects → **78.9 GiB / 550 containers**.
+1. **Given** tenant A's anon key, **When** it's sent to tenant B's host, **Then** it's rejected.
+2. **Given** one tenant whose network join fails, **When** sync runs, **Then** the config is still written and reloaded for all the others.
 
-**Acceptance**:
+---
 
-- The invariant test is green, and it demonstrably failed against the pre-change compose.
-- Idle RAM per project measured before/after, on the same project count — a number, not a claim.
-- Every phase ships a tenant-isolation assertion; a phase without one is not finished.
-- No mixed estate: all projects on the new layout when this epic closes.
+### User Story 3 - One pooler and one imgproxy for the platform (Priority: P2)
 
-### US3 - Phase 1 — hoist the API gateway into one shared gateway (P2) — [#120](https://github.com/supabase-multitenant/supabase-multitenant/issues/120), open
+Supavisor (multi-tenant by design, with its own metadata DB) and imgproxy are hoisted. Each tenant is registered in Supavisor at create time (#121).
 
-Take `api-gw` (envoy) out of every project stack and serve all projects from **one** gateway.
-First phase with a live cutover, so it is rehearsed before it touches anything real.
+**Independent Test**: connect through the shared pooler with tenant A's credentials and reach only A's database. B's credentials on A's tenant id fail.
 
-**Acceptance**:
+---
 
-- Two projects reachable through the single gateway on their own hostnames.
-- Removing one project's route file 404s **only** that project.
-- `docker stats` shows one `api-gw` total, not one per project.
-- Tenant-isolation assertion: project A's host cannot reach project B's services.
-- Rehearsed on `drill-restore-164259` before any other project.
+### User Story 4 - Shared components fail safely and isolation is continuously tested (Priority: P1, before phase 3)
 
-### US4 - Phase 2 — hoist the Supavisor pooler and imgproxy (P2) — [#121](https://github.com/supabase-multitenant/supabase-multitenant/issues/121), open
+Health checks, restart policies and a written blast radius and recovery procedure for each shared component. A tenant-isolation suite covers gateway routing, pooler credentials and Studio enumeration (#125).
 
-One Supavisor and one imgproxy for the whole platform instead of one of each per project.
+**Why this priority**: phases 1–3 move isolation from *structural* to *maintained*. Without this, the shared plane is a liability (ADR-0003).
 
-**Acceptance**:
+**Independent Test**: the isolation suite runs in `scripts/e2e-platform.py` and fails when a cross-tenant route is injected.
 
-- `select` through the shared pooler reaches two different tenant databases with different
-  credentials.
-- Cross-tenant access through the pooler is **refused** — tested, not assumed.
-- One `supavisor` and one `imgproxy` total in `docker ps`.
-- RAM delta measured on the same project count, reported as a number.
+---
 
-### US5 - Phase 3 — one Studio for all projects (highest isolation risk) (P2) — [#122](https://github.com/supabase-multitenant/supabase-multitenant/issues/122), open
+### User Story 5 - One Studio for all projects (Priority: P3, highest risk)
 
-One Studio serving every project, replacing one Studio per project (278.9 MiB each).
+A single Studio serves every project, and opening one never exposes another (#122). Don't start before phases 1, 2 and 5 are verified on real projects. `supabase-studio-multi-head` is study-only, and no third-party code enters the repo.
 
-**Acceptance**:
+---
 
-A signed-in panel user with access to project A cannot enumerate or open project B through Studio,
-verified **by request**, not by reading the UI.
+### User Story 6 - Pause, resume, export, import (Priority: P2) — built
 
-### US6 - Phase 4 — provision data-plane services on demand (P2) — [#123](https://github.com/supabase-multitenant/supabase-multitenant/issues/123), open
+Pausing stops a tenant's containers and releases its route while keeping its data. Resuming brings it back quickly (#126). Backups can be downloaded and uploaded with checksum verification (#127).
 
-Stop running services a project does not use. A project that uses only Postgres and Auth should be
-~192 MiB / 2–3 containers, not 1,616.8 MiB / 11.
+**Independent Test**: pause, `docker ps` shows nothing, the host stops resolving; resume, and a fingerprint query returns the same rows.
 
-**Acceptance**:
+---
 
-- A freshly created project runs 2–3 containers (`docker ps` count, not a claim).
-- Enabling realtime adds exactly one container and no others.
-- Disabling stops it without deleting data.
+### User Story 7 - Migrate the four legacy projects (Priority: P2, last)
 
-### US7 - Phase 6 — migrate the existing four projects (P2) — [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124), open
+`playgroundSB1`, `drill-restore-164259`, `supabaseMultitenantDemo1` and `project101_of_org202` move to the new layout, with `drill-restore-164259` rehearsed first. When this closes, the old layout is unsupported (#124).
 
-Migrate the four projects currently running the 11-container layout:
-`playgroundSB1`, `drill-restore-164259`, `supabaseMultitenantDemo1`, `project101_of_org202`.
+---
 
-**Acceptance**:
+### Edge Cases
 
-- All four projects reachable, with data intact (fingerprint check, not a health ping).
-- No mixed estate: the old and new layouts are not both considered supported when this closes.
-- The rollback path is written down and has been walked once.
+- A gateway restart while a tenant is mid-request: retried by the client. A gateway restart must never drop config for healthy tenants.
+- A tenant deleted during sync: skipped, not fatal.
+- A legacy 11-container project still running its own gateway: coexists until phase 6.
 
-### US8 - Phase 5 — single points of failure + tenant-isolation suite (P2) — [#125](https://github.com/supabase-multitenant/supabase-multitenant/issues/125), open
-
-Phases 1–3 turn the shared components into **single points of failure** and move isolation from
-*structural* to *maintained*. Both are accepted costs recorded in ADR-0003. This is the phase that
-pays them down, and it is not optional polish — without it the shared plane is a liability.
-
-**Acceptance**:
-
-- Stopping the shared gateway degrades predictably, and the failure mode is documented **before**
-  it happens in production.
-- The isolation suite fails when a route is deliberately misconfigured to leak across tenants —
-  proven by introducing one, not asserted.
-- Every shared component has a restart path that does not require a panel rebuild.
-
-### US9 - Feature: hibernate / pause a project (like Supabase Cloud), restore quickly (P2) — [#126](https://github.com/supabase-multitenant/supabase-multitenant/issues/126), open
-
-Resource efficiency is the product's stated purpose (ADR-0003). A paused project that still runs 11
-containers is the same waste from a different angle — and on self-hosted hardware the saving is
-direct and observable, unlike a cloud bill.
-
-It also unlocks cheap experimentation: spin a project up, park it, bring it back, without leaving a
-trail of running stacks.
-
-**Acceptance**:
-
-- A paused project runs **zero** containers (`docker ps` count, not a claim) and its host returns a
-  clear "paused" response rather than another tenant's data.
-- Restore returns the project with data intact and its own host serving again.
-- The paused state survives a panel redeploy.
-- Isolation test: a paused tenant's host never resolves to a different tenant's services.
-
-### US10 - Phase 0 — shared-plane boundary as a tested invariant (P2) — [#119](https://github.com/supabase-multitenant/supabase-multitenant/issues/119), done (closed)
-
-Phase 0 of the [ADR-0003](../blob/main/docs/adr/0003-shared-infrastructure-plane.md) plan.
-
-**Acceptance**:
-
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #127 (Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore).
-- **FR-002**: The system MUST satisfy the acceptance test of #118 (Platform: shared infrastructure plane — one gateway/pooler/dashboard, per-tenant databases (ADR-0003)).
-- **FR-003**: The system MUST satisfy the acceptance test of #120 (Phase 1 — hoist the API gateway into one shared gateway).
-- **FR-004**: The system MUST satisfy the acceptance test of #121 (Phase 2 — hoist the Supavisor pooler and imgproxy).
-- **FR-005**: The system MUST satisfy the acceptance test of #122 (Phase 3 — one Studio for all projects (highest isolation risk)).
-- **FR-006**: The system MUST satisfy the acceptance test of #123 (Phase 4 — provision data-plane services on demand).
-- **FR-007**: The system MUST satisfy the acceptance test of #124 (Phase 6 — migrate the existing four projects).
-- **FR-008**: The system MUST satisfy the acceptance test of #125 (Phase 5 — single points of failure + tenant-isolation suite).
-- **FR-009**: The system MUST satisfy the acceptance test of #126 (Feature: hibernate / pause a project (like Supabase Cloud), restore quickly).
+- **FR-001**: A new project MUST provision only tenant-bound services plus those explicitly enabled.
+- **FR-002**: Shared components MUST NOT route, pool or display across tenants. This is enforced by tests, not by convention.
+- **FR-003**: Platform-wide sync MUST isolate per-tenant failures (constitution II).
+- **FR-004**: Enabling a service on an existing project MUST add it to that project's compose if it's missing.
+- **FR-005**: Each shared component MUST have a health check, a restart policy and a written recovery procedure.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **Shared plane**: gateway (Envoy, generated `cds.yaml`/`lds.yaml`), pooler, imgproxy, dashboard.
+- **Tenant**: slug, gateway port, network, enabled service groups.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: An idle project uses about 192 MiB and 2–3 containers (measured).
+- **SC-002**: The isolation suite has 0 cross-tenant passes.
+- **SC-003**: One broken tenant leaves 100% of the others routable.
+- **SC-004**: The four legacy projects are migrated with matching data fingerprints.
+
+## Assumptions
+
+- Single node. Shared components are SPOFs, an accepted cost (ADR-0003) mitigated by US4.
+
+## Notes
+
+- Built: `src/lib/shared-plane.ts`, `slim-compose.ts`, `service-groups.ts`, `idle-reaper.ts`, `tenant-gateway*.ts`; `POST /api/gateway/sync`.

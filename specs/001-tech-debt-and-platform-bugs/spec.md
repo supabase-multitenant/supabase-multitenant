@@ -1,180 +1,140 @@
-# Feature Specification: Tech debt and platform bugs (standing ledger)
+# Feature Specification: Technical Debt, Platform Bugs & Stability
 
-**Feature Directory**: `specs/001-tech-debt-and-platform-bugs`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: standing ledger; never 'done'. 8 open / 3 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub issues without a milestone. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** issues without a milestone labelled `bug` / `tech-debt` — board <https://github.com/orgs/supabase-multitenant/projects/1>
 
-## Goal
+**Feature Directory**: `specs/001-tech-debt-and-platform-bugs/`
+**Created**: 2026-12-10
+**Status**: Active (standing ledger, ongoing and cyclic)
+**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/TESTING.md`
+**Input**: Open `bug` and `tech-debt` issues with no milestone (#66, #74, #75, #78, #106, #108, #161, #163), plus defects found during the 2026-12 trial-move rehearsal.
 
-Standing ledger for framework upgrades, schema-migration safety, deploy-pipeline faults and runtime bugs that belong to no single milestone.
+## Objective
 
-## Issue ledger
+Supabase Multitenant needs **one named home for every technical debt item, platform bug and stability fix** that belongs to no feature milestone. Until now these lived only in GitHub issues and commit messages. Some were fixed under the wrong issue number, and some were fixed without an issue at all. This ledger is that home.
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#66](https://github.com/supabase-multitenant/supabase-multitenant/issues/66) | Bug: realtime container healthcheck reports unhealthy | open | P1 | bug |
-| [#75](https://github.com/supabase-multitenant/supabase-multitenant/issues/75) | Bug: prisma db push crash-loops the panel when adding required columns to a non-empty table | open | P1 | bug, tech-debt |
-| [#106](https://github.com/supabase-multitenant/supabase-multitenant/issues/106) | Bug: Coolify manual webhook answers 200 on a missing/invalid token, so pushes silently stop deploying | open | P1 | bug, platform |
-| [#161](https://github.com/supabase-multitenant/supabase-multitenant/issues/161) | P1: project status disagrees with reality — ghost active projects, one unhealthy rest | open | P1 |  |
-| [#163](https://github.com/supabase-multitenant/supabase-multitenant/issues/163) | P1: shared gateway's local-file storage backend rejects every upload (InvalidKey, 'must be a relative path') | open | P1 | bug, storage |
-| [#74](https://github.com/supabase-multitenant/supabase-multitenant/issues/74) | Technical debt: upgrade Next.js 15 -> 16 (v16.3.4) | open | P2 | tech-debt, nextjs |
-| [#108](https://github.com/supabase-multitenant/supabase-multitenant/issues/108) | Panel: deploy gap (Traefik re-discovery) + no audit log viewer | open | P2 | rbac, platform |
-| [#78](https://github.com/supabase-multitenant/supabase-multitenant/issues/78) | Idea: adopt Prisma Migrate (replace db push) with an explicit deploy migration step | open | P3 | idea, tech-debt |
-| [#77](https://github.com/supabase-multitenant/supabase-multitenant/issues/77) | Bug: Auth.js callback redirect resolves to http://localhost:3000 behind the proxy | closed | P1 | bug, auth |
-| [#104](https://github.com/supabase-multitenant/supabase-multitenant/issues/104) | Bug: the API gateway container is named `supabase-envoy` without the project slug (multi-tenant collision) | closed | P1 | bug |
-| [#105](https://github.com/supabase-multitenant/supabase-multitenant/issues/105) | Bug: app middleware treats `supabase.auth.getUser()` failure as "logged out" — an unreachable backend takes down every page | closed | P1 | bug, migration |
+It is a **cyclic ledger**. New items are appended to `tasks.md` as they are found and closed here when their acceptance proof passes. A task is done only when the proof passes on the **deployed** system, not when the code merges.
 
-## User Scenarios & Testing
+## Who benefits and why
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+- **The operator** gets a platform that deploys, routes and backs up predictably: no silent deploy failures and no ghost projects.
+- **Maintainers and agents** get one place to find known defects instead of re-discovering them.
+- **Tenants** get the isolation guarantee in the constitution (one tenant's failure never takes down the others) enforced, not just stated.
 
-### US1 - Bug: realtime container healthcheck reports unhealthy (P1) — [#66](https://github.com/supabase-multitenant/supabase-multitenant/issues/66), open
+## User Scenarios
 
-Observed on playgroundSB1: the `realtime` service runs but its Docker healthcheck loops unhealthy. Investigate the healthcheck command/port.
+### User Story 1 — The control plane tells the truth about every project (P1)
 
-**Acceptance**:
+An operator opens the panel and every project's status matches what is actually running. There are no "active" projects without containers, and no permanently unhealthy service caused by a schema that was never created.
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+**Why P1:** ghost rows (#161) make every backup pass log failures hourly, and a status that lies hides real outages.
 
-### US2 - Bug: prisma db push crash-loops the panel when adding required columns to a non-empty table (P1) — [#75](https://github.com/supabase-multitenant/supabase-multitenant/issues/75), open
+**Independent Test:** list projects via `GET /api/platform/projects`, compare each to `docker ps` and to the tenant database's schemas, and assert zero disagreements.
 
-Deploying the Auth.js schema change took the panel down in a crash-loop. The entrypoint runs
-`prisma db push --accept-data-loss --skip-generate`, which **refuses** to add a *required*
-column to a table that already has rows:
+**Acceptance Scenarios:**
+1. **Given** a project row with no containers and no database, **When** the reconciler runs, **Then** the project is marked as missing or removed, and backups skip it without logging an error.
+2. **Given** a project whose PostgREST exposes a schema the database lacks, **When** the project is created or reconciled, **Then** the exposed schemas match the services actually enabled.
+3. **Given** a ghost row that owns real data, **When** deletion is proposed, **Then** a verified backup exists first, and deletion waits for the owner's direct approval (constitution IV).
 
-```
-⚠️ We found changes that cannot be executed:
-  • Added the required column `expires` to the `sessions` table without a default value.
-    There are 11 rows in this table, it is not possible to execute this step.
-  • Added the required column `sessionToken` to the `sessions` table without a default value.
-```
+---
 
-`--accept-data-loss` does **not** cover this case; only `--force-reset` does, which would drop
-the entire database (users, projects) — unacceptable.
+### User Story 2 — Storage uploads work on every project with storage enabled (P1)
 
-**Acceptance**:
+A developer enables storage, creates a bucket and uploads a file through the project API with the anon or service key. The object is stored and can be downloaded.
 
-- A schema change that adds a required column deploys without manual DB surgery and without
-  `--force-reset`.
+**Why P1:** every upload currently fails with `InvalidKey ... must be a relative path` (#163), so storage parity (spec 011) and storage migration (spec 009) can't be verified end to end.
 
-### US3 - Bug: Coolify manual webhook answers 200 on a missing/invalid token, so pushes silently stop deploying (P1) — [#106](https://github.com/supabase-multitenant/supabase-multitenant/issues/106), open
+**Independent Test:** create a scratch project with `enabledServices: ["storage"]`, create a bucket, `POST /storage/v1/object/<bucket>/a.txt`, then `GET` it back and compare the bytes.
 
-`all0e.com` stopped auto-deploying on push. Every push looked fine: GitLab recorded the webhook
-delivery as **HTTP 200 / `alert_status: executable`**, but no build was ever queued. The live
-container stayed on commit `13d2fa48` while `main` moved on.
+**Acceptance Scenarios:**
+1. **Given** a project with storage enabled, **When** an object is uploaded, **Then** the response is 200 and the object lands under the tenant's storage volume.
+2. **Given** an uploaded object in a public bucket, **When** it is fetched via the public URL, **Then** the bytes match.
 
-**Acceptance**:
+---
 
-- A missing/invalid token yields a 4xx/5xx so the git host records the delivery as failed.
-- A rejected webhook raises a visible notification.
-- Apps whose webhook is silently stale are flagged.
+### User Story 3 — Deploys never fail silently and never look like outages (P1)
 
-### US4 - P1: project status disagrees with reality — ghost active projects, one unhealthy rest (P1) — [#161](https://github.com/supabase-multitenant/supabase-multitenant/issues/161), open
+A push to the panel's repo either deploys or visibly fails. A successful deploy does not leave the panel answering 503 for minutes.
 
-Nothing reconciles status against reality; `/progress` measures it per project but nothing flags a project that `/progress` says is down.
+**Why P1:** the Coolify manual webhook returns 200 even when it never queues a build (#106), and Traefik's re-discovery leaves the panel unreachable for 3–4 minutes after every deploy (#108).
 
-**Acceptance**:
+**Independent Test:** push a no-op commit and assert a build is queued, or an alert fires. Redeploy the panel and poll `/api/health` every second, asserting no 503 window over 10 seconds.
 
-Open `/dashboard`: a project whose containers are gone shows as such (not "active"), and every project listed as running has a healthy `rest` and answers on its host. `docker ps` shows no unhealthy tenant container.
+**Acceptance Scenarios:**
+1. **Given** a webhook with no or wrong secret, **When** the git host calls it, **Then** the failure is visible (non-2xx, or alerting), never a silent 200.
+2. **Given** a panel redeploy, **When** the new container starts, **Then** the panel route is served from a file-provider alias, as Studio's is, with no Docker-provider re-discovery gap.
 
-### US5 - P1: shared gateway's local-file storage backend rejects every upload (InvalidKey, 'must be a relative path') (P1) — [#163](https://github.com/supabase-multitenant/supabase-multitenant/issues/163), open
+---
 
-Found by the trial-move dry run (#90-class work), independent of the migration/backup code. Reproduces on ANY project with storage enabled, with or without any restore involved:
+### User Story 4 — Schema changes ship without risking the control-plane database (P1)
 
-**Acceptance**:
+A maintainer adds a required column to a populated table and deploys. The panel migrates and starts, with no crash-loop and no `--force-reset`.
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+**Why P1:** `prisma db push` crash-looped production once (#75). The only "fix" it offers is dropping every user and project.
 
-### US6 - Technical debt: upgrade Next.js 15 -> 16 (v16.3.4) (P2) — [#74](https://github.com/supabase-multitenant/supabase-multitenant/issues/74), open
+**Independent Test:** on a throwaway database seeded with rows, apply a migration that adds a required column with a default, run the deploy entrypoint, and assert the panel starts with the rows intact.
 
-This project was inherited on **Next.js 15.5.9** (React 19, Turbopack builds).
-Upgrade to the latest **Next.js 16** — target `v16.3.4`
-(https://github.com/vercel/next.js/releases/tag/v16.3.4).
+**Acceptance Scenarios:**
+1. **Given** versioned migrations (`prisma migrate deploy`, #78), **When** the panel container starts, **Then** pending migrations apply as an explicit step before the server boots.
+2. **Given** a migration that would lose data, **When** it's applied, **Then** it fails before the server starts and leaves the old schema intact.
 
-**Acceptance**:
+---
 
-- `package.json` on Next 16.x; `tsc --noEmit` + tests + build green
-- Coolify image rebuilds and the panel + one project deploy healthy
-- CHANGELOG entry
+### User Story 5 — Stay on a supported framework line (P2)
 
-### US7 - Panel: deploy gap (Traefik re-discovery) + no audit log viewer (P2) — [#108](https://github.com/supabase-multitenant/supabase-multitenant/issues/108), open
+The panel runs on Next.js 16 (#74), with type-check, unit tests, build, and the Auth.js and Studio-gateway flows all green.
 
-Two gaps surfaced while building phase 0 RBAC.
+**Why P2:** this is security and support exposure, not a current defect. The Dependabot PRs (#128–#132, including `eslint-config-next` 16) are blocked on it.
 
-**Acceptance**:
+**Independent Test:** `npm run type-check && npm test && npm run build`, then `scripts/e2e-platform.py` green against a deployed preview.
 
-- A deploy causes no gap in panel availability (sample throughout a deploy).
-- An owner can see recent access-control changes in the UI.
+---
 
-### US8 - Idea: adopt Prisma Migrate (replace db push) with an explicit deploy migration step (P3) — [#78](https://github.com/supabase-multitenant/supabase-multitenant/issues/78), open
+### User Story 6 — Cyclically maintain the ledger (ongoing)
 
-`prisma db push` is fine for dev but is the root cause of the crash-loop in the db-push
-bug above. Introduce versioned migrations (`prisma migrate deploy`) executed as a
-pre-start/deploy step, with a documented rollback story. Keeps prod and dev schema history
-auditable.
+Whenever a review, an incident or a harness run finds debt, it becomes a task in `tasks.md` with an acceptance proof. A closed item records the commit that closed it.
 
-**Acceptance**:
+## Functional Requirements
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
-
-### US9 - Bug: Auth.js callback redirect resolves to http://localhost:3000 behind the proxy (P1) — [#77](https://github.com/supabase-multitenant/supabase-multitenant/issues/77), done (closed)
-
-POSTing to `/api/auth/callback/credentials` over HTTPS returned
-`302 Location: http://localhost:3000/` instead of the public host. The browser flow is
-unaffected (the login page uses `signIn(..., { redirect: false })`), but any
-redirect-based OAuth callback will bounce users to localhost.
-
-**Acceptance**:
-
-- Callback redirects use the public hostname.
-
-### US10 - Bug: the API gateway container is named `supabase-envoy` without the project slug (multi-tenant collision) (P1) — [#104](https://github.com/supabase-multitenant/supabase-multitenant/issues/104), done (closed)
-
-```
-supabase-envoy   envoyproxy/envoy:v1.39.1   10.0.2.1:17601->8000/tcp
-```
-
-**Acceptance**:
-
-- The gateway container is named `${slug}-envoy` (or `${slug}-api-gw`) like every other service.
-- `containerMappings` covers the gateway; a test asserts every service in the rendered compose
-  is slug-prefixed.
-- Two projects can run concurrently without name collisions.
-
-### US11 - Bug: app middleware treats `supabase.auth.getUser()` failure as "logged out" — an unreachable backend takes down every page (P1) — [#105](https://github.com/supabase-multitenant/supabase-multitenant/issues/105), done (closed)
-
-Found while diagnosing **all0e.com** outage on 2026-09-10. The site returned **200** for public
-pages while its Supabase backend was paused (`544 DatabaseTimeout`), yet the app appeared dead.
-
-**Acceptance**:
-
-- With the backend unreachable, public pages still render 200 and do **not** redirect to `/`.
-- Protected routes show an explicit "auth temporarily unavailable" state instead of pretending
-  the user is signed out.
-- No `fetch failed` produces a 500.
-
-## Requirements
-
-### Functional Requirements
-
-- **FR-001**: The system MUST satisfy the acceptance test of #66 (Bug: realtime container healthcheck reports unhealthy).
-- **FR-002**: The system MUST satisfy the acceptance test of #75 (Bug: prisma db push crash-loops the panel when adding required columns to a non-empty table).
-- **FR-003**: The system MUST satisfy the acceptance test of #106 (Bug: Coolify manual webhook answers 200 on a missing/invalid token, so pushes silently stop deploying).
-- **FR-004**: The system MUST satisfy the acceptance test of #161 (P1: project status disagrees with reality — ghost active projects, one unhealthy rest).
-- **FR-005**: The system MUST satisfy the acceptance test of #163 (P1: shared gateway's local-file storage backend rejects every upload (InvalidKey, 'must be a relative path')).
-- **FR-006**: The system MUST satisfy the acceptance test of #74 (Technical debt: upgrade Next.js 15 -> 16 (v16.3.4)).
-- **FR-007**: The system MUST satisfy the acceptance test of #108 (Panel: deploy gap (Traefik re-discovery) + no audit log viewer).
-- **FR-008**: The system MUST satisfy the acceptance test of #78 (Idea: adopt Prisma Migrate (replace db push) with an explicit deploy migration step).
+- **FR-001**: The platform MUST reconcile control-plane project rows against the data plane, and MUST NOT report a project as active when it has no containers.
+- **FR-002**: Platform-wide passes (backups, gateway sync, health) MUST skip and log a broken tenant without failing the others. The gateway half shipped in `0daee48`.
+- **FR-003**: Object upload MUST succeed on any project with storage enabled.
+- **FR-004**: Deploy triggers MUST fail visibly when they don't deploy.
+- **FR-005**: The panel route MUST stay available across its own redeploy.
+- **FR-006**: Control-plane schema changes MUST ship as versioned migrations applied by an explicit deploy step.
+- **FR-007**: The realtime container's healthcheck MUST report healthy when realtime is serving (#66).
+- **FR-008**: Every fix MUST reference the issue it closes. Commits that cite a wrong number are corrected in this ledger (see Notes).
 
 ## Success Criteria
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **SC-001**: Zero projects whose control-plane status disagrees with `docker ps`, checked by a test.
+- **SC-002**: A storage upload and download round-trip passes in `scripts/e2e-platform.py`.
+- **SC-003**: No 503 window on the panel during a redeploy (1-second polling).
+- **SC-004**: Adding a required column to a populated table deploys without manual intervention.
+- **SC-005**: `scripts/e2e-platform.py` stays green after every ledger item.
 
-## Next steps
+## Non-goals
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+- New features. Anything user-visible beyond fixing a defect belongs in a feature spec.
+- Multi-node or HA. This is out of scope platform-wide (see `000-wayfinding/map.md`).
+
+## Edge Cases
+
+- A ghost row that does own data, such as a database volume without containers: back up first, then ask the owner.
+- A project created before the slim-compose era (11-container layout) is reconciled without being forced onto the new layout. That migration is spec 010 phase 6.
+- A webhook secret rotated on the git host but not in Coolify.
+
+## Assumptions
+
+- Single node (z370n) under Coolify. Traefik is the edge.
+- The panel container runs as root with `/data` mounted. Operators on the host may lack write access to `/data/projects/*`.
+
+## Notes
+
+**Closed items, kept for the record:** #77 (Auth.js redirect to localhost), #104 (gateway container not namespaced, `d637383`), #105 (app middleware treats an unreachable backend as logged out).
+
+**Fixed without an issue, or under a wrong number:**
+- `0daee48` cites "#164". That issue doesn't exist. It fixed gateway sync, where one tenant's failed network join aborted routing for every tenant.
+- `1562063` and `6a424ec` cite "#162", which is actually the open PR "stop claiming a cloud region". They made storage, realtime and functions selectable at project creation, and set `STORAGE_TENANT_ID`. The work belongs to #148 / #156.
+- Still open from that work: adding a stripped optional service back to an **existing** project's compose (`applyServiceGroups` can only start services already in the file). Tracked under #148.
+
+**Ledger state when seeded:** open #66, #74, #75, #78, #106, #108, #161, #163. Closed #77, #104, #105.

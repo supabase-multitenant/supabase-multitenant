@@ -1,215 +1,147 @@
-# Feature Specification: Supabase Cloud parity (P0–P3 gap inventory)
+# Feature Specification: Supabase Cloud Parity (P0–P3 gap inventory)
 
-**Feature Directory**: `specs/011-supabase-cloud-parity`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: in progress: P0 #145 and #160 are closed; P1 and below are open. 15 open / 3 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub issues without a milestone. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** `docs/parity-gap.md` — issues #145–#160 (no milestone) · board <https://github.com/orgs/supabase-multitenant/projects/1>
 
-## Goal
+**Feature Directory**: `specs/011-supabase-cloud-parity/`
+**Created**: 2026-12-10
+**Status**: In progress. P0 #145 and #160 are closed, and #109 (password reset) is closed. Built but not closed:
+- social providers per project (`87db1b4`, #146)
+- platform SMTP for auth mail (`ac4cbc6`, #147)
+- logs with severity filter and follow (`7621160`, #151)
+- measured usage (`92457a5`, #154)
+- scheduled backups plus download and import (#150, #127)
+- storage, realtime and functions selectable at creation (#148/#156)
 
-Closes the gaps listed in `docs/parity-gap.md`, in priority order. Cloud is the reference product.
+Open: #148 for existing projects, #149, #152, #153, #155, #156 end to end (blocked by #163), and P3.
+**Authority**: `.specify/memory/constitution.md` (III. parity, verified), `docs/parity-gap.md`
+**Input**: The parity inventory (2026-10-09), one issue per gap, each with a "what Cloud does / what we do / acceptance test" body. Issues #145–#160, #109, #110.
 
-## Issue ledger
+## User Scenarios & Testing *(mandatory)*
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#146](https://github.com/supabase-multitenant/supabase-multitenant/issues/146) | P0: OAuth providers — per-project provider configuration in the panel | open | P0 | auth, feature |
-| [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147) | P1: auth email per project — SMTP, sender, templates | open | P1 | auth, feature |
-| [#148](https://github.com/supabase-multitenant/supabase-multitenant/issues/148) | P1: service opt-in per project — realtime, storage, functions — with live status | open | P1 | feature, lifecycle |
-| [#149](https://github.com/supabase-multitenant/supabase-multitenant/issues/149) | P1: edge functions managed from the panel — deploy, list, secrets, logs | open | P1 | feature, functions |
-| [#150](https://github.com/supabase-multitenant/supabase-multitenant/issues/150) | P1: backups — scheduled, downloadable, restorable | open | P1 | feature, backups |
-| [#151](https://github.com/supabase-multitenant/supabase-multitenant/issues/151) | P1: logs — per-service, queryable from the panel | open | P1 | feature, observability |
-| [#152](https://github.com/supabase-multitenant/supabase-multitenant/issues/152) | P1: custom domains + TLS, end to end | open | P1 | feature, domains |
-| [#110](https://github.com/supabase-multitenant/supabase-multitenant/issues/110) | Google sign-in (+ OAuth invite-only gate) | open | P2 |  |
-| [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153) | P2: API key rotation with gateway refresh | open | P2 | security, feature |
-| [#154](https://github.com/supabase-multitenant/supabase-multitenant/issues/154) | P2: usage and health per project — db size, connections, requests, MAU | open | P2 | feature, observability |
-| [#155](https://github.com/supabase-multitenant/supabase-multitenant/issues/155) | P2: panel mail transport — invites and password resets by email | open | P2 | feature, panel |
-| [#156](https://github.com/supabase-multitenant/supabase-multitenant/issues/156) | P2: storage parity — buckets, policies and a panel entry point | open | P2 | feature, storage |
-| [#157](https://github.com/supabase-multitenant/supabase-multitenant/issues/157) | P3: database settings — Postgres config, extensions, network restrictions | open | P3 | feature, database |
-| [#158](https://github.com/supabase-multitenant/supabase-multitenant/issues/158) | P3: branching and read replicas | open | P3 | feature, database |
-| [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159) | P3: audit log surface for the panel | open | P3 | security, feature |
-| [#145](https://github.com/supabase-multitenant/supabase-multitenant/issues/145) | P0: new projects are born broken — DSNs missing and the panel env overrides each project .env | closed | P0 | bug, priority:critical |
-| [#160](https://github.com/supabase-multitenant/supabase-multitenant/issues/160) | P0: backups dump only the public schema — restoring loses every end user | closed | P0 | feature |
-| [#109](https://github.com/supabase-multitenant/supabase-multitenant/issues/109) | Password reset: hashed single-use tokens + pages | closed | P2 |  |
+### User Story 1 - A new project works on first boot (Priority: P0) — done
 
-## User Scenarios & Testing
+Every service (auth, rest, storage, realtime, functions) connects on the first boot with the project's own credentials. There's no manual repair, and the panel's environment never leaks into a tenant (#145).
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: create a project via the API and read the real containers' env and health. All healthy, all with tenant DSNs.
 
-### US1 - P0: OAuth providers — per-project provider configuration in the panel (P0) — [#146](https://github.com/supabase-multitenant/supabase-multitenant/issues/146), open
+---
 
-Nothing. Providers are off for every project; GoTrue reads them from its environment and self-hosted Studio has no platform API to write to, so there is no surface at all.
+### User Story 2 - End users sign in with Google, GitHub and others, per project (Priority: P0)
 
-**Acceptance**:
+On a project page, the developer enables a provider and pastes the client id and secret. An end user then completes a real sign-in through `/auth/v1/authorize`, and a row appears in `auth.users` (#146; panel sign-in with Google is #110).
 
-On a project page, enable a provider with real credentials, then complete an actual sign-in through /auth/v1/authorize and see the user row in auth.users. Providers: Google, GitHub, GitLab, Apple, Azure, Facebook, Slack, Spotify, Discord, LinkedIn + generic OIDC.
+**Why this priority**: most apps can't launch without social login.
 
-### US2 - P1: auth email per project — SMTP, sender, templates (P1) — [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147), open
+**Independent Test**: `scripts/e2e-platform.py` asserts that `/authorize` redirects to the provider with our client id (`cc61d75`). Closing requires one real round-trip with live Google credentials.
 
-Every project ships the fake in-stack mailer (SMTP_HOST=supabase-mail) so no confirmation or recovery mail can actually be delivered, and the templates are the stack defaults.
+**Acceptance Scenarios**:
 
-**Acceptance**:
+1. **Given** a provider enabled with real credentials, **When** a user completes the OAuth flow, **Then** an `auth.users` row exists with the provider identity.
+2. **Given** a provider disabled, **When** `/authorize?provider=x` is called, **Then** it's rejected.
 
-Set real SMTP for a project in the panel; a signup receives the confirmation mail and the link verifies. Edit one template and see the edited copy arrive.
+---
 
-### US3 - P1: service opt-in per project — realtime, storage, functions — with live status (P1) — [#148](https://github.com/supabase-multitenant/supabase-multitenant/issues/148), open
+### User Story 3 - Auth emails are actually delivered (Priority: P1)
 
-servicesForProject(optional) and slimProjectCompose exist but nothing calls them, so no project can turn a service on or off from the UI. project101 needed realtime+functions started by hand.
+Signup confirmations, recovery, magic links, invites and email-change messages reach real inboxes through configured SMTP, using editable templates (#147). The panel's own invites and resets are emailed too, and every response sentence is identical for known and unknown addresses (#155).
 
-**Acceptance**:
+**Why this priority**: without delivered mail, signup confirmation and password recovery are broken for end users.
 
-Toggle realtime on for a project in the panel: the container starts, the API answers /realtime/v1, the project page shows it running, and toggling off stops it without data loss.
+**Independent Test**: set SMTP (for example Resend), sign up, and receive the confirmation; the link verifies. Edit a template and the edited copy arrives.
 
-### US4 - P1: edge functions managed from the panel — deploy, list, secrets, logs (P1) — [#149](https://github.com/supabase-multitenant/supabase-multitenant/issues/149), open
+**Acceptance Scenarios**:
 
-Deploy works only by writing files into the project volumes dir and restarting the service (proven 2026-10-09) — there is no panel surface, and secrets exist in the DB but not next to a function list.
+1. **Given** platform SMTP is configured, **When** an end user signs up, **Then** the confirmation mail arrives and the link verifies.
+2. **Given** a reset request for an unknown address, **When** the panel answers, **Then** the response is byte-identical to the one for a known address.
 
-**Acceptance**:
+---
 
-Deploy a function from the panel, invoke it over the project API host, see it listed with its secret and its last invocations, and delete it — all without shell access.
+### User Story 4 - Services are opted into per project, with live status (Priority: P1)
 
-### US5 - P1: backups — scheduled, downloadable, restorable (P1) — [#150](https://github.com/supabase-multitenant/supabase-multitenant/issues/150), open
+Toggling realtime, storage or functions on starts the service, the API answers on its path, and the project page shows it running. Toggling off stops it with no data loss. This works for **existing** projects too (#148).
 
-project_backups + a backup route exist and a restore drill was run, but there is no schedule, no download/upload, and no visible age/size per project.
+**Why this priority**: half-done. Creation-time opt-in works, but a project created slim can't gain a service later.
 
-**Acceptance**:
+**Independent Test**: on an existing slim project, toggle realtime on. `/realtime/v1` answers. Toggle it off; the container stops and the data remains.
 
-A project takes a scheduled backup without a cron daemon (in-process), the panel lists it with age and size, one click restores it, and the restored database answers the API with the pre-backup rows.
+---
 
-### US6 - P1: logs — per-service, queryable from the panel (P1) — [#151](https://github.com/supabase-multitenant/supabase-multitenant/issues/151), open
+### User Story 5 - Backups: scheduled, visible, downloadable, restorable (Priority: P1) — built, needs closing
 
-Containers log to the host; the panel shows nothing. Debugging means `docker logs` over SSH.
+In-process scheduled backups (no cron daemon). The panel lists each backup's age and size. One-click restore. Restore brings back end users and storage metadata (#150, #160).
 
-**Acceptance**:
+**Independent Test**: covered by `scripts/e2e-platform.py` (restore, export, import, checksum).
 
-Open a project, pick a service and a severity, see recent lines, and follow them live while a request runs.
+---
 
-### US7 - P1: custom domains + TLS, end to end (P1) — [#152](https://github.com/supabase-multitenant/supabase-multitenant/issues/152), open
+### User Story 6 - Debug and observe without SSH (Priority: P1) — built, needs closing
 
-Domain fields and Traefik generation exist; verification and certificate state are not surfaced, and no project has ever had a custom domain applied.
+Per-service logs with severity filter, search and live follow (#151). Database size, connections, end users, MAU, storage and container memory (#154).
 
-**Acceptance**:
+---
 
-Add a domain to a project, see DNS instructions, watch it move from pending to verified, and reach the project API on that domain over HTTPS with a valid certificate.
+### User Story 7 - Edge functions from the panel (Priority: P1)
 
-### US8 - Google sign-in (+ OAuth invite-only gate) (P2) — [#110](https://github.com/supabase-multitenant/supabase-multitenant/issues/110), open
+Deploy, list, set secrets, view invocations and delete a function, all without shell access (#149).
 
-**"Continue with Google"** now works the same way as GitHub: it appears on the sign-in
-screen as soon as both values are set, and disappears if either is removed.
+**Independent Test**: deploy from the panel, invoke over the project host, see the function listed with its secret and last invocations, then delete it.
 
-**Acceptance**:
+---
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+### User Story 8 - Custom domain with TLS (Priority: P1)
 
-### US9 - P2: API key rotation with gateway refresh (P2) — [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153), open
+Add a domain, see DNS instructions, watch it go from pending to verified, and reach the API over HTTPS with a valid certificate (#152).
 
-Keys exist per project but cannot be rotated from the panel; the shared gateway embeds each tenant's keys, so a rotation that forgets the gateway would reject every valid key.
+---
 
-**Acceptance**:
+### User Story 9 - Rotate API keys safely (Priority: P2)
 
-Rotate a project key: the panel writes the new keys, regenerates the shared gateway, and the old key is rejected while the new one works (both asserted).
+Rotating anon or service keys writes them and regenerates the shared gateway. The old key is rejected and the new one works, both asserted (#153).
 
-### US10 - P2: usage and health per project — db size, connections, requests, MAU (P2) — [#154](https://github.com/supabase-multitenant/supabase-multitenant/issues/154), open
+---
 
-Nothing but container up/down. The host has the data (docker stats, pg_database_size) but the panel does not collect or show it.
+### User Story 10 - Storage from the project page (Priority: P2)
 
-**Acceptance**:
+Enable storage, create a bucket, upload with the anon key, download via the public URL (#156). Blocked by #163.
 
-A project page shows database size, active connections and request count, refreshing on load.
+---
 
-### US11 - P2: panel mail transport — invites and password resets by email (P2) — [#155](https://github.com/supabase-multitenant/supabase-multitenant/issues/155), open
+### User Story 11 - Database settings, branching, audit surface (Priority: P3)
 
-The panel returns the invite/reset link in the API response and tells the caller delivery="link". Honest, but not the product experience, and it leaks account existence.
+Per-project Postgres parameters without affecting other projects (#157). Branching and read replicas are recorded, not scheduled (#158). An audit list on the organization page (#159, overlaps #142).
 
-**Acceptance**:
+---
 
-With SMTP configured, an invitation reaches the invited address and every confirmation sentence becomes identical for known and unknown addresses (enumeration resistance restored).
+### Edge Cases
 
-### US12 - P2: storage parity — buckets, policies and a panel entry point (P2) — [#156](https://github.com/supabase-multitenant/supabase-multitenant/issues/156), open
+- A provider secret pasted with whitespace or newlines: trimmed or rejected, never written into env unquoted.
+- SMTP misconfigured: failure surfaced in the panel, not swallowed.
+- Key rotation while the gateway is down: rotation refused or rolled back, never half-applied.
 
-The storage service runs and Studio reaches it, but the panel does not link to it and the on-demand group makes it easy to have no storage at all without noticing.
-
-**Acceptance**:
-
-From a project page: enable storage, create a bucket, upload a file through the API with the anon key, and download it via the public URL.
-
-### US13 - P3: database settings — Postgres config, extensions, network restrictions (P3) — [#157](https://github.com/supabase-multitenant/supabase-multitenant/issues/157), open
-
-Extensions and roles are reachable through Studio; Postgres config and network restrictions have no surface, and the stack ships with values chosen for a single-tenant install.
-
-**Acceptance**:
-
-Set a Postgres parameter for one project, restart it, and observe the change — without touching another project on the same host.
-
-### US14 - P3: branching and read replicas (P3) — [#158](https://github.com/supabase-multitenant/supabase-multitenant/issues/158), open
-
-Not built. Parked deliberately: enterprise breadth was called useless for the current goal, and both are large (copy-on-write storage / streaming replication).
-
-**Acceptance**:
-
-Recorded, not scheduled. Revisit when a real project needs a preview environment or a read replica.
-
-### US15 - P3: audit log surface for the panel (P3) — [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159), open
-
-audit_logs rows are written but never shown.
-
-**Acceptance**:
-
-The organization page lists recent audit entries with actor, action and target.
-
-### US16 - P0: new projects are born broken — DSNs missing and the panel env overrides each project .env (P0) — [#145](https://github.com/supabase-multitenant/supabase-multitenant/issues/145), done (closed)
-
-createProject writes POSTGRES_HOST/PORT/DB but not the per-service DSNs, and the panel runs `docker compose` with its own POSTGRES_PASSWORD/DATABASE_URL in the environment. Compose interpolation prefers the process env, so every new tenant boots with the PANEL credentials and crash-loops (auth/rest/storage/realtime). Found 2026-10-09 on project101, restored by hand.
-
-**Acceptance**:
-
-Create a project through the API, then read the real containers: auth, rest, storage, realtime and functions are all healthy with zero manual steps, and the panel env is provably not passed to compose (assert on the child environment).
-
-### US17 - P0: backups dump only the public schema — restoring loses every end user (P0) — [#160](https://github.com/supabase-multitenant/supabase-multitenant/issues/160), done (closed)
-
-`DEFAULT_SCHEMAS = ['public']` in `src/lib/backup.ts`: scheduled and manual backups dump only `public`. `auth.users`, storage metadata and `supabase_migrations` are not included. Platform schemas are opt-in because restoring them into a fresh project clashes with its own init scripts. Found while adding the in-process scheduler (8465931), which now takes these backups every 24h.
-
-**Acceptance**:
-
-Create a project, create an end user through Auth, take a backup, restore it into a new project, and sign in as that end user there. The sign-in succeeds.
-
-### US18 - Password reset: hashed single-use tokens + pages (P2) — [#109](https://github.com/supabase-multitenant/supabase-multitenant/issues/109), done (closed)
-
-`6605257` — the "Forgot password?" text on the login page was an inert placeholder;
-it is now a working flow.
-
-**Acceptance**:
-
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #146 (P0: OAuth providers — per-project provider configuration in the panel).
-- **FR-002**: The system MUST satisfy the acceptance test of #147 (P1: auth email per project — SMTP, sender, templates).
-- **FR-003**: The system MUST satisfy the acceptance test of #148 (P1: service opt-in per project — realtime, storage, functions — with live status).
-- **FR-004**: The system MUST satisfy the acceptance test of #149 (P1: edge functions managed from the panel — deploy, list, secrets, logs).
-- **FR-005**: The system MUST satisfy the acceptance test of #150 (P1: backups — scheduled, downloadable, restorable).
-- **FR-006**: The system MUST satisfy the acceptance test of #151 (P1: logs — per-service, queryable from the panel).
-- **FR-007**: The system MUST satisfy the acceptance test of #152 (P1: custom domains + TLS, end to end).
-- **FR-008**: The system MUST satisfy the acceptance test of #110 (Google sign-in (+ OAuth invite-only gate)).
-- **FR-009**: The system MUST satisfy the acceptance test of #153 (P2: API key rotation with gateway refresh).
-- **FR-010**: The system MUST satisfy the acceptance test of #154 (P2: usage and health per project — db size, connections, requests, MAU).
-- **FR-011**: The system MUST satisfy the acceptance test of #155 (P2: panel mail transport — invites and password resets by email).
-- **FR-012**: The system MUST satisfy the acceptance test of #156 (P2: storage parity — buckets, policies and a panel entry point).
-- **FR-013**: The system MUST satisfy the acceptance test of #157 (P3: database settings — Postgres config, extensions, network restrictions).
-- **FR-014**: The system MUST satisfy the acceptance test of #158 (P3: branching and read replicas).
-- **FR-015**: The system MUST satisfy the acceptance test of #159 (P3: audit log surface for the panel).
+- **FR-001**: A gap is closed only when its issue's acceptance test passes against the deployed system (constitution III).
+- **FR-002**: `docs/parity-gap.md` MUST be updated in the same change that closes a gap.
+- **FR-003**: Per-project configuration (providers, SMTP, services, keys) MUST NOT affect other projects.
+- **FR-004**: Every closed gap SHOULD add a step to `scripts/e2e-platform.py`.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **Parity gap**: priority, Cloud behaviour, current behaviour, acceptance test, issue.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: All P0 and P1 gaps closed with passing acceptance tests.
+- **SC-002**: `docs/parity-gap.md`'s "already at parity" table lists only verified rows.
+
+## Assumptions
+
+- The panel and its UI are the surface for these features, because self-hosted Studio has no platform API.
+
+## Notes
+
+- Order of work: #146 real round-trip, #147/#155 delivered mail, #148 for existing projects, #163 then #156, #149, #152, #153.

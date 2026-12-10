@@ -1,190 +1,125 @@
-# Feature Specification: Tenancy and security hardening
+# Feature Specification: Tenancy & Security Hardening
 
-**Feature Directory**: `specs/012-tenancy-security-hardening`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: open; nothing started. 11 open / 0 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub issues without a milestone. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** issues #133–#143 ("MK:" — lessons taken from a reference multi-tenant kit) · board <https://github.com/orgs/supabase-multitenant/projects/1>
 
-## Goal
+**Feature Directory**: `specs/012-tenancy-security-hardening/`
+**Created**: 2026-12-10
+**Status**: Open. One adjacent piece exists: the system admin area (`src/lib/system-admin.ts`, `/admin`) is built with a DB-re-read role check. It has no second factor yet (#139).
+**Authority**: `.specify/memory/constitution.md` (I. tenant isolation, IV. data safety), spec 004
+**Input**: 11 issues from comparing our tenancy model with a reference kit. Each states "where we are" and acceptance criteria.
 
-Hardening work from the multi-tenant security review (issues prefixed `MK:`): authorization enforced in the database, MFA and step-up, invitation lifecycle, an admin area and audit surfaces.
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - A forgotten permission check can't leak another tenant's rows (Priority: P1)
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#133](https://github.com/supabase-multitenant/supabase-multitenant/issues/133) | MK: enforce authorization in the database, not only in application code | open | P1 | rbac, security, platform |
-| [#134](https://github.com/supabase-multitenant/supabase-multitenant/issues/134) | MK: role ordering for custom roles, and a decision on equal peers (premise corrected) | open | P1 | rbac, security |
-| [#135](https://github.com/supabase-multitenant/supabase-multitenant/issues/135) | MK: multi-factor authentication, and step-up for sensitive operations | open | P1 | auth, security |
-| [#136](https://github.com/supabase-multitenant/supabase-multitenant/issues/136) | MK: short-lived single-use codes for one-off confirmations | open | P1 | auth, security |
-| [#141](https://github.com/supabase-multitenant/supabase-multitenant/issues/141) | MK: database-level tests for the tenancy invariants | open | P1 | rbac, security, tech-debt |
-| [#142](https://github.com/supabase-multitenant/supabase-multitenant/issues/142) | MK: surface the audit log in the UI | open | P1 | ux, admin, security |
-| [#137](https://github.com/supabase-multitenant/supabase-multitenant/issues/137) | MK: invitation renewal and explicit revocation | open | P2 | rbac |
-| [#138](https://github.com/supabase-multitenant/supabase-multitenant/issues/138) | MK: transactional email for invitations and password resets | open | P2 | auth, platform |
-| [#139](https://github.com/supabase-multitenant/supabase-multitenant/issues/139) | MK: a system-wide admin area, gated more strictly than an organization role | open | P2 | ux, admin, platform |
-| [#140](https://github.com/supabase-multitenant/supabase-multitenant/issues/140) | MK: plan-based entitlements and limits | open | P3 | idea, platform |
-| [#143](https://github.com/supabase-multitenant/supabase-multitenant/issues/143) | MK: one account concept for personal and team tenancy | open | P3 | rbac, platform, deferred |
+The tenancy rule is expressed once, in the control-plane database (functions plus row-level policies). A request handler that forgets to call `authz` still can't read another organization's data (#133). Database-level tests prove it (#141).
 
-## User Scenarios & Testing
+**Why this priority**: today isolation is only as good as every route remembering to check. One missed call is a silent leak (constitution I).
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: add a deliberately unguarded test route that selects projects. Querying as a member of org A returns 0 rows from org B.
 
-### US1 - MK: enforce authorization in the database, not only in application code (P1) — [#133](https://github.com/supabase-multitenant/supabase-multitenant/issues/133), open
+**Acceptance Scenarios**:
 
-**Knowing taken from the reference kit.** The strongest idea in its design: permission
-checks live in the database and its row-level policies call them, so a request handler that forgets
-to check cannot leak another tenant's rows — the database refuses the query.
+1. **Given** RLS on organization-scoped tables, **When** a query runs with the caller's identity set, **Then** only their organizations' rows return.
+2. **Given** a test seeding two orgs, **When** a cross-org read is attempted, **Then** the test fails if any row returns.
+3. **Given** `Organization.ownerId` and the owner membership, **When** ownership changes, **Then** both move together, enforced by a constraint or a test.
 
-**Acceptance**:
+---
 
-- The rule is expressed once, in the database, and the rows themselves refuse cross-organization reads.
-- A test proves a query scoped to the wrong organization returns nothing — asserted against the
-  database, not against application code.
-- Our own policies, written from the requirement. No upstream SQL is read or ported while writing it.
-- Route handlers keep their current behaviour: no user-visible change, identical error shape.
+### User Story 2 - Sensitive operations require a second factor (Priority: P1)
 
-### US2 - MK: role ordering for custom roles, and a decision on equal peers (premise corrected) (P1) — [#134](https://github.com/supabase-multitenant/supabase-multitenant/issues/134), open
+Any account can enrol a second factor. Deleting an organization, rotating keys, restoring over live data and entering the system admin area refuse a session without one (#135, #139).
 
-**Knowing taken from the reference kit.** Their roles carry a numeric level, and a single
-generic rule answers *may this actor act on that member?*: the owner may · the owner may not be acted
-on · otherwise compare levels.
+**Why this priority**: these operations are irreversible or platform-wide.
 
-**Acceptance**:
+**Independent Test**: with a first-factor-only session, `DELETE /api/organizations/[id]` returns a clear "step-up required" error. After step-up, it succeeds.
 
-- A custom role carries a position that can be ordered against the built-in roles, including
-  between them.
-- One function answers "may this actor change/remove that member?", used by every member route.
-- Verified refusals: acting on someone above you; acting on the owner; promoting yourself.
-- Existing behaviour preserved: an admin still cannot grant `owner`.
+**Acceptance Scenarios**:
 
-### US3 - MK: multi-factor authentication, and step-up for sensitive operations (P1) — [#135](https://github.com/supabase-multitenant/supabase-multitenant/issues/135), open
+1. **Given** an enrolled second factor, **When** the user steps up, **Then** sensitive operations succeed for a bounded window.
+2. **Given** the check is server-side, **When** the UI button is bypassed, **Then** the API still refuses.
+3. **Given** a lost second factor, **When** recovery runs, **Then** it follows the documented recovery path.
 
-**Knowing taken from the reference kit.** An account can enrol a second factor, and some
-actions demand a stronger session than merely being signed in — their platform-admin check requires
-both the role *and* a second-factor session.
+---
 
-**Acceptance**:
+### User Story 3 - Purpose-bound one-time codes (Priority: P2)
 
-- Enrol and verify a second factor; recovery path documented.
-- Sensitive operations reject a session that has not presented the second factor, with a clear error.
-- The requirement is enforced server-side; hiding a button is not enforcement.
+A code is bound to one purpose (confirm an email change, approve deleting a project that holds data), used once, short-lived, and stored hashed (#136).
 
-### US4 - MK: short-lived single-use codes for one-off confirmations (P1) — [#136](https://github.com/supabase-multitenant/supabase-multitenant/issues/136), open
+**Independent Test**: redeeming a code for another purpose fails. Redeeming it twice fails the second time.
 
-intended" (e.g. confirm an email change, approve a project deletion that holds real data).
+---
 
-**Acceptance**:
+### User Story 4 - Invitations can be renewed and revoked, and are delivered by email (Priority: P2)
 
-- A code is bound to one purpose and cannot be redeemed for another.
-- Single use: redeeming twice fails the second time.
-- Expires automatically; expiry is short and configurable.
-- Stored hashed, like our invitation tokens — never recoverable from the database.
+An owner extends a pending invitation without invalidating the link already sent, or revokes it immediately, and the action is audited (#137). Invitations and resets are emailed, and delivery failure is surfaced (#138, overlaps #155).
 
-### US5 - MK: database-level tests for the tenancy invariants (P1) — [#141](https://github.com/supabase-multitenant/supabase-multitenant/issues/141), open
+**Independent Test**: renew, and the old link still accepts exactly once. Revoke, and the link is refused at once with an audit entry.
 
-**Knowing taken from the reference kit.** Their security properties are tested against the
-database, not only through the application.
+---
 
-**Acceptance**:
+### User Story 5 - Custom roles have a position in the hierarchy (Priority: P2)
 
-- Tests that fail if a cross-organization read ever returns a row.
-- Tests that fail if ownership can end up represented inconsistently (`Organization.ownerId` versus
-  the membership role) — the pair that must move together.
-- Runs in the normal test command; no manual database setup.
+A custom role carries a level that can sit between built-ins. One generic rule answers "may this actor act on that member?": owners may, owners can't be acted on, otherwise compare levels (#134).
 
-### US6 - MK: surface the audit log in the UI (P1) — [#142](https://github.com/supabase-multitenant/supabase-multitenant/issues/142), open
+**Independent Test**: a custom role ranked below admin can't change an admin's role.
 
-**Knowing taken from the reference kit.** An audit trail exists to be *read* by an
-operator, not only written.
+---
 
-**Acceptance**:
+### User Story 6 - Operators read the audit trail (Priority: P2)
 
-- An organization's members with `audit:read` can view its recent activity, newest first.
-- Entries show actor, action, target and time; no secret values leak into the view.
-- Pagination or a bounded window, so a busy organization stays fast.
+Members with `audit:read` see their organization's recent activity, newest first, with actor, action, target and time, no secret values, and bounded or paginated (#142).
 
-### US7 - MK: invitation renewal and explicit revocation (P2) — [#137](https://github.com/supabase-multitenant/supabase-multitenant/issues/137), open
+---
 
-**Knowing taken from the reference kit.** A pending invitation can be *renewed* (extended)
-and deliberately *revoked*, beyond simply expiring.
+### User Story 7 - Plans mean something (Priority: P3)
 
-**Acceptance**:
+Per-plan limits (projects per organization, paused projects) are defined in one place, enforced server-side, and visible before they're hit (#140).
 
-- Renew extends expiry on the existing invitation without invalidating the link already sent.
-- Revoke invalidates a pending invitation immediately and is visible in the audit log.
-- A renewed invitation still accepts exactly once.
+---
 
-### US8 - MK: transactional email for invitations and password resets (P2) — [#138](https://github.com/supabase-multitenant/supabase-multitenant/issues/138), open
+### User Story 8 - One account concept for personal and team use (Priority: P3, deferred)
 
-**Knowing taken from the reference kit.** Invitations and resets are *delivered* by email,
-not handed back to the caller.
+Signing up creates a personal account, and every project belongs to one. This removes the "project without organization" special case (#143). Deferred until the ownership work above is done.
 
-**Acceptance**:
+---
 
-- A provider is configurable; with none configured, the API keeps its current behaviour so local
-  development needs no mail server.
-- Invitation and password-reset emails are sent to the intended address.
-- Delivery failure is surfaced, not swallowed — an invitation that silently never arrives is worse
-  than an error.
+### Edge Cases
 
-### US9 - MK: a system-wide admin area, gated more strictly than an organization role (P2) — [#139](https://github.com/supabase-multitenant/supabase-multitenant/issues/139), open
+- A system admin who is also an org owner: the two authorities stay separate. Neither implies the other.
+- A step-up window expiring mid-operation: the operation fails cleanly, with no partial effect.
+- A revoked invitation that has already been accepted: revocation doesn't remove the member. That's member removal.
 
-**Knowing taken from the reference kit.** A surface across *all* organizations, users and
-projects, reachable only by a global role, ideally requiring a second factor.
-
-**Acceptance**:
-
-- Reachable only by a global operator role; an organization `owner` must not reach it.
-- Read: organizations, members, projects, their status, and the audit trail.
-- Write: only the operations we have decided are safe, each audited.
-- Verified refusal: a normal account cannot load it, including by calling its API directly.
-
-### US10 - MK: plan-based entitlements and limits (P3) — [#140](https://github.com/supabase-multitenant/supabase-multitenant/issues/140), open
-
-**Knowing taken from the reference kit.** Plans determine what an account may do, not just
-what it is billed.
-
-**Acceptance**:
-
-- Limits are expressed per plan: projects per organization, paused projects, and (later) storage.
-- Exceeding a limit refuses the operation with a message naming the limit and the plan.
-- The current limits are visible in the UI before the user hits them.
-- One place defines the limits, enforced server-side.
-
-### US11 - MK: one account concept for personal and team tenancy (P3) — [#143](https://github.com/supabase-multitenant/supabase-multitenant/issues/143), open
-
-so it should follow the work that depends on clean ownership rather than lead it.
-
-**Acceptance**:
-
-- Every project belongs to exactly one organization; signing up creates a personal one.
-- The org-less code paths and their special-case filtering are deleted, not merely unused.
-- Deleting an organization can no longer produce an orphaned stack.
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #133 (MK: enforce authorization in the database, not only in application code).
-- **FR-002**: The system MUST satisfy the acceptance test of #134 (MK: role ordering for custom roles, and a decision on equal peers (premise corrected)).
-- **FR-003**: The system MUST satisfy the acceptance test of #135 (MK: multi-factor authentication, and step-up for sensitive operations).
-- **FR-004**: The system MUST satisfy the acceptance test of #136 (MK: short-lived single-use codes for one-off confirmations).
-- **FR-005**: The system MUST satisfy the acceptance test of #141 (MK: database-level tests for the tenancy invariants).
-- **FR-006**: The system MUST satisfy the acceptance test of #142 (MK: surface the audit log in the UI).
-- **FR-007**: The system MUST satisfy the acceptance test of #137 (MK: invitation renewal and explicit revocation).
-- **FR-008**: The system MUST satisfy the acceptance test of #138 (MK: transactional email for invitations and password resets).
-- **FR-009**: The system MUST satisfy the acceptance test of #139 (MK: a system-wide admin area, gated more strictly than an organization role).
-- **FR-010**: The system MUST satisfy the acceptance test of #140 (MK: plan-based entitlements and limits).
-- **FR-011**: The system MUST satisfy the acceptance test of #143 (MK: one account concept for personal and team tenancy).
+- **FR-001**: Organization scoping MUST be enforced by the database, not only by the application.
+- **FR-002**: Destructive and platform-wide operations MUST require a second-factor session, checked server-side.
+- **FR-003**: One-time codes MUST be purpose-bound, single-use, expiring and hashed.
+- **FR-004**: Role comparisons MUST use one generic ordering rule, including for custom roles.
+- **FR-005**: Audit entries MUST be readable by authorized members and MUST NOT expose secrets.
+- **FR-006**: Plan limits MUST be defined once and enforced server-side.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **SecondFactor**: user, type, secret (encrypted), recovery codes (hashed).
+- **OneTimeCode**: purpose, subject, hash, expiry, used-at.
+- **CustomRole.level**: an orderable position.
+- **PlanLimits**: plan → limits.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: The database-level isolation tests fail on any cross-organization row.
+- **SC-002**: 100% of designated sensitive routes refuse first-factor-only sessions.
+- **SC-003**: The audit view renders for a busy organization in under 1 s.
+
+## Assumptions
+
+- The reference kit is study-only. No third-party code enters the repo.
+
+## Notes
+
+- Overlaps: #142 ≈ #159 (spec 011), #138 ≈ #155 (spec 011), #139 builds on spec 007.

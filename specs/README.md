@@ -39,11 +39,11 @@ specs/
 
 ## How these specs were seeded
 
-On 2026-12-10 every `spec.md` was generated from the GitHub issues (all 135, open and closed). Each issue became one user story, using the issue's own goal and acceptance test. Each spec has an **Issue ledger** table with the GitHub state at seeding time.
+On 2026-12-10 one `spec.md` was written per milestone from all 135 GitHub issues, open and closed. Every issue is covered. Related issues are grouped into user stories, each with *Why this priority*, an *Independent Test* and Given/When/Then acceptance scenarios, and each story cites its issue numbers.
 
-GitHub state is not the same as the state of the code. Milestones 1–6 were largely built (Auth.js v5, organizations, `/admin`), but their issues were never closed. Before planning any of those specs, run `/speckit-converge` or check the code by hand, then close the issues that are already done.
+Each spec's **Status** line records the state of the **code** (checked against `src/`, `prisma/schema.prisma` and `git log`), not just GitHub. Many issues in milestones 2–7 and in the parity list are built but still open on GitHub. Those stories are marked *built* or *built, needs closing*. Close them with evidence before planning new work. `/speckit-converge` does that check per spec.
 
-A seeded spec is not an approved spec. Stories marked *"Not stated in the issue"* need `/speckit-clarify` first.
+A spec is a draft until its open questions are answered (`/speckit-clarify`). Nothing here is approved just because it's written down.
 
 ## Agent commands
 

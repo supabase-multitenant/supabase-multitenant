@@ -1,108 +1,112 @@
-# Feature Specification: Users, roles and RBAC
+# Feature Specification: Users, Roles & RBAC
 
-**Feature Directory**: `specs/004-users-roles-rbac`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: 7 of 9 issues are closed; invitations by email and server-side session revocation remain. 2 open / 7 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub milestone **Users, Roles & RBAC**. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** milestone 3 — <https://github.com/supabase-multitenant/supabase-multitenant/milestone/3>
 
-## Goal
+**Feature Directory**: `specs/004-users-roles-rbac/`
+**Created**: 2026-12-10
+**Status**: 7 of 9 issues closed. Still open: invitation acceptance by email (#38: the invitation flow is built in `c06dde9`, but delivery is a copy-the-link step) and server-side session revocation (#76: there's no `sessionVersion` in the schema yet).
+**Authority**: `.specify/memory/constitution.md` (I. tenant isolation), ADR-0001
+**Input**: Milestone description: "owner/admin/member enforced on every route; team + invites UI." Issues #33–#40, #76.
 
-owner/admin/member enforced on every route; team + invites UI.
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - Every mutating route enforces the caller's organization role (Priority: P1) — done
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#76](https://github.com/supabase-multitenant/supabase-multitenant/issues/76) | Security: server-side session revocation — JWT strategy cannot revoke | open | P1 | auth, security |
-| [#38](https://github.com/supabase-multitenant/supabase-multitenant/issues/38) | Email invitations (nodemailer) + accept-invite page + token | open | P2 | auth, rbac |
-| [#39](https://github.com/supabase-multitenant/supabase-multitenant/issues/39) | Audit log for role/permission changes | closed | P1 | rbac, security |
-| [#33](https://github.com/supabase-multitenant/supabase-multitenant/issues/33) | Define role model + permission matrix (owner/admin/member x actions) | closed | P2 | rbac |
-| [#34](https://github.com/supabase-multitenant/supabase-multitenant/issues/34) | Authorization helpers requireRole/requirePermission + unit tests | closed | P2 | rbac |
-| [#35](https://github.com/supabase-multitenant/supabase-multitenant/issues/35) | Enforce roles on project routes (create/delete/deploy/env/domain) | closed | P2 | rbac |
-| [#36](https://github.com/supabase-multitenant/supabase-multitenant/issues/36) | Team API: list / invite / change-role / remove | closed | P2 | auth, rbac |
-| [#37](https://github.com/supabase-multitenant/supabase-multitenant/issues/37) | Team UI (Supabase-like Team page) | closed | P2 | rbac, ux |
-| [#40](https://github.com/supabase-multitenant/supabase-multitenant/issues/40) | Tests: RBAC matrix (role x action) | closed | P2 | rbac |
+A `viewer` or `developer` who tries an action their role doesn't permit, such as deleting a project, gets 403. The check is the same everywhere (#33–#35, #40).
 
-## User Scenarios & Testing
+**Why this priority**: tenant isolation is the product (constitution I). One unguarded route leaks another tenant's data.
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: the table-driven RBAC matrix test covers every role and every action, and passes.
 
-### US1 - Security: server-side session revocation — JWT strategy cannot revoke (P1) — [#76](https://github.com/supabase-multitenant/supabase-multitenant/issues/76), open
+**Acceptance Scenarios**:
 
-Auth.js only supports the **Credentials** provider with the **JWT** session strategy
-(database sessions are unsupported with Credentials). JWT sessions are stateless, so:
-- "sign out everywhere" cannot invalidate issued tokens;
-- disabling a user only takes effect on the next JWT refresh (already partially mitigated by
-  the DB re-check in the `jwt` callback in `src/auth.ts`).
+1. **Given** the roles `viewer < developer < admin < owner` and the permission matrix in `src/lib/authz.ts`, **When** a route is called, **Then** `requirePermission` allows or denies according to the matrix.
+2. **Given** a `developer`, **When** they create a project in an organization where that isn't permitted, **Then** the API returns 403 (verified live).
 
-**Acceptance**:
+---
 
-- Bumping `sessionVersion` invalidates existing sessions within one refresh.
-- Covered by a test.
+### User Story 2 - Owners manage their team (Priority: P1) — done
 
-### US2 - Email invitations (nodemailer) + accept-invite page + token (P2) — [#38](https://github.com/supabase-multitenant/supabase-multitenant/issues/38), open
+An owner sees the organization's members, changes roles, removes members and invites new ones from a Supabase-like Team page (#36, #37). Every change is audited (#39).
 
-**Acceptance**:
+**Why this priority**: without it, any change to access needs SQL on the control-plane DB.
 
-- Invitee accepts -> member row created with the invited role.
+**Independent Test**: as an owner, change a member's role in `/org/[orgId]/team`. The change persists and an `audit_logs` row records actor, action and target.
 
-### US3 - Audit log for role/permission changes (P1) — [#39](https://github.com/supabase-multitenant/supabase-multitenant/issues/39), done (closed)
+**Acceptance Scenarios**:
 
-**Acceptance**:
+1. **Given** an owner, **When** they change a member's role, **Then** it persists and is audited.
+2. **Given** an admin, **When** they try to promote someone to owner or demote the owner, **Then** they're refused. Only the owner can change ownership.
 
-- Admin can see recent security-relevant events.
+---
 
-### US4 - Define role model + permission matrix (owner/admin/member x actions) (P2) — [#33](https://github.com/supabase-multitenant/supabase-multitenant/issues/33), done (closed)
+### User Story 3 - An invited teammate joins without anyone copying links by hand (Priority: P1)
 
-**Acceptance**:
+An owner invites a teammate by email. The teammate receives the email, opens the link, signs up or signs in, and becomes a member with the invited role (#38).
 
-- Matrix committed in `docs/`; used by `requireRole`.
+**Why this priority**: invitations are built (hashed, single-use, email-bound, expiring tokens; registration is invite-gated in `1ea246e`), but the invite URL comes back in the API response and has to be passed on by hand. Email delivery depends on the panel's mail transport (#138, #155).
 
-### US5 - Authorization helpers requireRole/requirePermission + unit tests (P2) — [#34](https://github.com/supabase-multitenant/supabase-multitenant/issues/34), done (closed)
+**Independent Test**: with SMTP configured, invite an address, pull the email from a test inbox, follow the link, and assert a `organization_members` row with the invited role.
 
-**Acceptance**:
+**Acceptance Scenarios**:
 
-- Unit tests for allow/deny per role; 403 on insufficient role.
+1. **Given** SMTP is configured, **When** an owner invites `a@example.com`, **Then** an email arrives at that address and the API doesn't return the raw link.
+2. **Given** an invitation that was already accepted, **When** the link is used again, **Then** it's refused.
+3. **Given** no SMTP is configured, **When** an owner invites someone, **Then** the current copy-link behaviour remains, so local development still works.
 
-### US6 - Enforce roles on project routes (create/delete/deploy/env/domain) (P2) — [#35](https://github.com/supabase-multitenant/supabase-multitenant/issues/35), done (closed)
+---
 
-**Acceptance**:
+### User Story 4 - Signing out everywhere actually signs out everywhere (Priority: P2)
 
-- RBAC matrix test passes for each route x role.
+When a user's password or role changes, or they choose "sign out everywhere", every session they already hold stops working within one refresh (#76).
 
-### US7 - Team API: list / invite / change-role / remove (P2) — [#36](https://github.com/supabase-multitenant/supabase-multitenant/issues/36), done (closed)
+**Why this priority**: JWT sessions are stateless. Today a demoted or compromised account keeps working until its token expires (up to 24h). System-admin authority is already re-read from the DB, but organization roles and the session itself are not.
 
-**Acceptance**:
+**Independent Test**: sign in twice and bump `sessionVersion`. Both tokens are rejected on their next request.
 
-- Endpoints scoped to the caller's org; owner-only for role changes to/from owner.
+**Acceptance Scenarios**:
 
-### US8 - Team UI (Supabase-like Team page) (P2) — [#37](https://github.com/supabase-multitenant/supabase-multitenant/issues/37), done (closed)
+1. **Given** `User.sessionVersion` is embedded in the JWT, **When** it's bumped, **Then** tokens carrying the old version are rejected.
+2. **Given** a password change, **When** it completes, **Then** `sessionVersion` is bumped automatically.
 
-**Acceptance**:
+---
 
-- Owner can change roles in the UI; changes persist + audited.
+### Edge Cases
 
-### US9 - Tests: RBAC matrix (role x action) (P2) — [#40](https://github.com/supabase-multitenant/supabase-multitenant/issues/40), done (closed)
+- An owner removing themselves: refused unless ownership is transferred first.
+- A custom role with no level acting on a higher member. This is #134 in spec 012.
+- An invitation to an address that already has an account: it attaches to that account and doesn't create a duplicate.
 
-**Acceptance**:
-
-- Table-driven test asserting allow/deny for every cell.
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #76 (Security: server-side session revocation — JWT strategy cannot revoke).
-- **FR-002**: The system MUST satisfy the acceptance test of #38 (Email invitations (nodemailer) + accept-invite page + token).
+- **FR-001**: Every mutating organization- or project-scoped route MUST call the shared authorization helpers in `src/lib/authz.ts`.
+- **FR-002**: Role and membership changes, invitations, removals and project deletions MUST write an audit entry.
+- **FR-003**: Invitations MUST be single-use, email-bound and expiring, and MUST be stored hashed.
+- **FR-004**: When a mail transport is configured, invitations MUST be delivered by email.
+- **FR-005**: Sessions MUST be revocable server-side through a version counter.
 
-## Success Criteria
+### Key Entities
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+- **OrganizationMember**: user × organization × role (`viewer | developer | admin | owner`, or a custom role).
+- **CustomRole**: a named permission set scoped to an organization.
+- **Invitation**: hashed token, email, role, expiry, accepted-at.
+- **AuditLog**: actor, action, target, time, organization.
 
-## Next steps
+## Success Criteria *(mandatory)*
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+### Measurable Outcomes
+
+- **SC-001**: The RBAC matrix test covers 100% of role × action cells.
+- **SC-002**: An invitation reaches the invitee's inbox, and acceptance creates the membership. Checked end to end.
+- **SC-003**: Bumping `sessionVersion` invalidates existing tokens within one request.
+
+## Assumptions
+
+- The role names changed from the milestone's "owner/admin/member" to `viewer/developer/admin/owner` plus custom roles. The code is the source of truth.
+
+## Notes
+
+- Closed: #33, #34, #35, #36, #37, #39, #40.
+- The audit log is written but has no viewer. That's #142 / #159 (spec 011/012).

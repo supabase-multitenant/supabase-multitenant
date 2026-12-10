@@ -1,87 +1,75 @@
-# Feature Specification: Ideas backlog
+# Feature Specification: Ideas Backlog
 
-**Feature Directory**: `specs/013-ideas-backlog`
-**Created**: 2026-12-10 (seeded from GitHub issues; see `specs/README.md`)
-**Status**: parked. 5 open / 0 closed on GitHub when seeded.
-**Authority**: `.specify/memory/constitution.md`, `docs/adr/`, `docs/parity-gap.md`.
-**Input**: GitHub issues without a milestone. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Tracking:** issues labelled `idea` without a milestone — #63, #64, #65, #67, #144
 
-## Goal
+**Feature Directory**: `specs/013-ideas-backlog/`
+**Created**: 2026-12-10
+**Status**: Parked. Not approved work. An idea gets its own `specs/NNN-*` after a decision (wayfinding map). Exception: #144 phase 1 (bring your own AI key for Studio's assistant) is built (`0d15fd3`).
+**Authority**: `.specify/memory/constitution.md`, `specs/000-wayfinding/map.md`
+**Input**: Issues #63, #64, #65, #67, #144.
 
-Ideas parked on GitHub with the `idea` label. Not approved work: promote one into its own spec after a decision.
+## User Scenarios & Testing *(mandatory)*
 
-## Issue ledger
+### User Story 1 - Bring your own AI provider key (Priority: P2) — phase 1 built
 
-| # | Issue | State | Priority | Labels |
-|---|---|---|---|---|
-| [#144](https://github.com/supabase-multitenant/supabase-multitenant/issues/144) | Per-project AI provider: bring your own key (Qwen, DeepSeek, Kimi, GLM) | open | P2 |  |
-| [#63](https://github.com/supabase-multitenant/supabase-multitenant/issues/63) | Idea: per-project GitHub integration (agent-first schema deploy from repo) | open | P3 | idea |
-| [#64](https://github.com/supabase-multitenant/supabase-multitenant/issues/64) | Idea: usage & billing metrics (egress, DB size, MAU, file storage) | open | P3 | idea |
-| [#65](https://github.com/supabase-multitenant/supabase-multitenant/issues/65) | Idea: SSO (SAML/OIDC) per organization | open | P3 | idea, deferred |
-| [#67](https://github.com/supabase-multitenant/supabase-multitenant/issues/67) | Idea: CLI to introspect orphan Docker resources (tagged volumes/networks/images) | open | P3 | idea |
+A project owner sets their own key for OpenAI, Anthropic, or major Chinese providers (Qwen/DashScope, DeepSeek, Kimi/Moonshot, GLM/Zhipu). Studio's built-in assistant uses it (#144).
 
-## User Scenarios & Testing
+**Why this priority**: an owner request. Phase 1 needed no new infrastructure.
 
-One story per issue, open work first. Each issue's own acceptance test is the acceptance scenario.
+**Independent Test**: set a key for a project and open Studio. The assistant answers using that provider. No other project sees the key.
 
-### US1 - Per-project AI provider: bring your own key (Qwen, DeepSeek, Kimi, GLM) (P2) — [#144](https://github.com/supabase-multitenant/supabase-multitenant/issues/144), open
+**Acceptance Scenarios**:
 
-Users should be able to set their **own** AI API key — not only OpenAI or Anthropic, but the major
-Chinese providers: **Qwen (DashScope), DeepSeek, Kimi (Moonshot), GLM (Zhipu)**.
+1. **Given** a key set for project A, **When** project B's Studio opens, **Then** B's assistant isn't configured with A's key.
+2. **Given** a non-OpenAI provider, **When** Studio calls its OpenAI-shaped API, **Then** a translation layer (phase 2) routes the call, or the provider is marked unsupported.
 
-**Acceptance**:
+---
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+### User Story 2 - Deploy schema from a GitHub repo per project (Priority: P3, idea)
 
-### US2 - Idea: per-project GitHub integration (agent-first schema deploy from repo) (P3) — [#63](https://github.com/supabase-multitenant/supabase-multitenant/issues/63), open
+Connect a repo per project, and migrations deploy on push. This is agent-first schema management (#63).
 
-Connect a GitHub repo per project; deploy schema changes on push (as in the Supabase 'New project' screen).
+---
 
-**Acceptance**:
+### User Story 3 - Usage and plan metrics (Priority: P3, idea)
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+Egress, database size, MAU and file storage against plan limits (#64). Measured usage exists in #154, and limits are #140.
 
-### US3 - Idea: usage & billing metrics (egress, DB size, MAU, file storage) (P3) — [#64](https://github.com/supabase-multitenant/supabase-multitenant/issues/64), open
+---
 
-Track and display Free-plan usage (Egress 0/5GB, DB size 0/500MB, MAU 0/50,000, File storage 0/1GB).
+### User Story 4 - SSO per organization (Priority: P3, idea, deferred)
 
-**Acceptance**:
+SAML/OIDC sign-in per organization (#65).
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+---
 
-### US4 - Idea: SSO (SAML/OIDC) per organization (P3) — [#65](https://github.com/supabase-multitenant/supabase-multitenant/issues/65), open
+### User Story 5 - Find orphaned Docker resources (Priority: P3, idea)
 
-Organization-level SSO, mirroring Supabase's 'Continue with SSO'.
+A CLI listing volumes, networks and images left behind by projects deleted out-of-band, with an opt-in cleanup (#67).
 
-**Acceptance**:
+---
 
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
+### Edge Cases
 
-### US5 - Idea: CLI to introspect orphan Docker resources (tagged volumes/networks/images) (P3) — [#67](https://github.com/supabase-multitenant/supabase-multitenant/issues/67), open
+- An idea that overlaps a parity gap is merged into spec 011 rather than duplicated.
 
-A helper to list/clean resources created by project stacks that were deleted out-of-band.
-
-**Acceptance**:
-
-_Not stated in the issue; settle it with `/speckit-clarify` before `plan.md`._
-
-## Requirements
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The system MUST satisfy the acceptance test of #144 (Per-project AI provider: bring your own key (Qwen, DeepSeek, Kimi, GLM)).
-- **FR-002**: The system MUST satisfy the acceptance test of #63 (Idea: per-project GitHub integration (agent-first schema deploy from repo)).
-- **FR-003**: The system MUST satisfy the acceptance test of #64 (Idea: usage & billing metrics (egress, DB size, MAU, file storage)).
-- **FR-004**: The system MUST satisfy the acceptance test of #65 (Idea: SSO (SAML/OIDC) per organization).
-- **FR-005**: The system MUST satisfy the acceptance test of #67 (Idea: CLI to introspect orphan Docker resources (tagged volumes/networks/images)).
+- **FR-001**: No idea is implemented without first being promoted to its own spec.
+- **FR-002**: Per-project secrets (AI keys) MUST follow the same secret-file rules as other tenant secrets (spec 008, #113).
 
-## Success Criteria
+## Success Criteria *(mandatory)*
 
-- **SC-001**: Every open issue in the ledger is closed on GitHub, each with its acceptance test passing.
-- **SC-002**: `scripts/e2e-platform.py` stays green after every slice.
+### Measurable Outcomes
 
-## Next steps
+- **SC-001**: Each idea is promoted, merged into another spec, or closed as won't-do.
 
-1. `/speckit-converge` (or a manual check) to mark stories that are already built and close their issues.
-2. `/speckit-clarify` for stories with no acceptance test.
-3. `/speckit-plan` → `plan.md`, then `/speckit-tasks` → `tasks.md` for the next slice only.
+## Assumptions
+
+- Billing and payments are out of scope platform-wide.
+
+## Notes
+
+- #144 phase 2 (a translation layer so Studio's assistant can use non-OpenAI providers) is the only active thread here.
