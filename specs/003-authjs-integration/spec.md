@@ -105,3 +105,4 @@ The session cookie is hardened (httpOnly, secure, sameSite=lax) and scoped so on
 
 - Verified 2026-12-10: `src/auth.ts` imports the Google and GitHub providers and sets `session: { strategy: 'jwt', maxAge: 24h }`. `validateSession` is still referenced in `src/lib/api-auth.ts`, `src/lib/auth.ts` and the Studio gateway route, which blocks #28 and #31.
 - Related commits: `5d8821b` (one session across panel and Studio), `9fd2000` (cookie rename), `1ea246e` (invite-gated registration).
+- Issue map: US1 #25 #29 · US2 #22 #23 #24 #28 #30 #31 #32 · US3 #26 #110 · US4 #27.

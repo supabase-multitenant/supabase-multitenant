@@ -119,3 +119,4 @@ Breadcrumb, org switcher, Cmd-K search over projects and orgs, help, an account 
 - Closed: #88 (project dashboard built).
 - #89 is a note about the mockup, not work. Close it.
 - Open PR #162, "stop claiming a cloud region", addresses #117.
+- Issue map: US1 #48 #83 #84 · US2 #49 #50 #51 #52 #85 #86 · US3 #53 #87 #117 · US4 #54 #88 · US5 #55 · US6 #56 #57 #79 #80 #81 #82 · checklist #58 · note #89.
