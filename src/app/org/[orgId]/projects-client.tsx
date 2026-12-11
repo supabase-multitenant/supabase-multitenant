@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Boxes, CreditCard, Gauge, Github, Plus, Puzzle, Search, Settings, Users } from 'lucide-react'
+import { Boxes, CreditCard, Gauge, Github, History, Plus, Puzzle, Search, Settings, Users } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,7 @@ const regions = [
 const sidebar = [
   { label: 'Projects', icon: Boxes, active: true },
   { label: 'Team', icon: Users },
+  { label: 'Audit log', icon: History },
   { label: 'Integrations', icon: Puzzle },
   { label: 'Usage', icon: Gauge },
   { label: 'Billing', icon: CreditCard },
@@ -119,7 +120,9 @@ export function OrgProjects({
                 ? `/org/${org.id}`
                 : item.label === 'Team'
                   ? `/org/${org.id}/team`
-                  : undefined
+                  : item.label === 'Audit log'
+                    ? `/org/${org.id}/audit`
+                    : undefined
             const className = `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm ${
               item.active
                 ? 'bg-accent text-foreground'
