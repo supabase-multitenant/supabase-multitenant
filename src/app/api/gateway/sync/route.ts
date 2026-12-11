@@ -7,6 +7,7 @@ import { projectsForGateway, syncSharedGateway } from '@/lib/tenant-gateway-appl
 import { slotFromEnv, tenantSlot } from '@/lib/tenant-gateway'
 import { platformBaseDomainOrThrow, writeTenantRouterFile } from '@/lib/tenant-provisioning'
 import { tightenTenantSecretFiles } from '@/lib/tenant-secret-files'
+import { backfillStorageEnv } from '@/lib/storage-env'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +71,16 @@ export async function POST() {
     // the gateway is the documented "put the data plane back right" action, so the repair rides
     // along with it instead of needing a second operation an operator has to remember.
     const secretFiles = await tightenTenantSecretFiles(projects.map((project) => project.slug))
+    // Repair half of #163: projects created without GLOBAL_S3_BUCKET cannot upload. The value
+    // lands in each project's .env and applies the next time its stack is recreated.
+    const storageEnv = await backfillStorageEnv(projects.map((project) => project.slug))
+    if (storageEnv.failed.length > 0) {
+      console.error(
+        `Gateway sync: could not backfill ${storageEnv.failed.length} storage env file(s): ${storageEnv.failed
+          .map((f) => `${f.file} (${f.error})`)
+          .join(', ')}`
+      )
+    }
     if (secretFiles.failed.length > 0) {
       console.error(
         `Gateway sync: could not tighten ${secretFiles.failed.length} secret file(s): ${secretFiles.failed
@@ -86,6 +97,7 @@ export async function POST() {
       missingSlots,
       routers,
       secretFiles,
+      storageEnv,
     })
   } catch (error) {
     return NextResponse.json(

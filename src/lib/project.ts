@@ -4,6 +4,7 @@ import { exec } from 'child_process'
 import { promisify } from 'util'
 import { prisma } from './db'
 import { writeSecretFile } from './secret-file'
+import { storageEnvVars } from './storage-env'
 import { platformSmtpEnv, smtpMigration } from './platform-smtp'
 import { mergeEnvFile } from './env-file'
 import { removeProjectTraefikConfig } from './traefik'
@@ -296,11 +297,10 @@ export async function createProject(
       // sync so the panel's own services toggle reflects reality rather than assuming defaults.
       [ENABLED_SERVICES_KEY]: serializeEnabledGroups(requestedOptional),
 
-      // The storage service's local-file backend builds each object's on-disk path from this.
-      // Left unset (nobody had enabled storage at creation before #162), it builds a path with a
-      // leading slash and rejects every upload with "must be a relative path" — found by the
-      // trial-move dry run the moment storage was actually asked for and used.
-      STORAGE_TENANT_ID: slug,
+      // The tenant id, and the bucket prefix the file backend needs so its object keys stay
+      // relative. Both were missing once, and every upload failed with "must be a relative path"
+      // (#163); see storageEnvVars for the exact source line in the storage image.
+      ...storageEnvVars(slug),
 
       // Secrets - generated random values
       POSTGRES_PASSWORD: generateRandomString(32),

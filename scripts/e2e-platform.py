@@ -146,7 +146,10 @@ def main() -> int:
 
         # 3. project inside it
         status, body = call(args.panel, 'POST', '/api/platform/projects', token,
-                            {'name': project_name, 'organizationId': org_id})
+                            {'name': project_name, 'organizationId': org_id,
+                             # Storage is enabled so the object round-trip below tests the file
+                             # backend for real (#163); a slim project has no storage service.
+                             'enabledServices': ['storage']})
         ok = status == 201 and isinstance(body, dict) and body.get('project', {}).get('id')
         record('creates a project inside that organization', bool(ok), f'HTTP {status}')
         if not ok:
@@ -189,6 +192,30 @@ def main() -> int:
                 break
             time.sleep(6)
         record('the project answers on its own host', health in (200, 401), f'HTTP {health}')
+
+        # 4b. storage round trip (#163): a bucket, an upload and a byte-identical download. The
+        # file backend rejected every upload with InvalidKey while GLOBAL_S3_BUCKET was empty.
+        storage_headers = {'apikey': service, 'Authorization': f'Bearer {service}'}
+        bucket = f'e2e-{stamp}'
+        status = 0
+        for _ in range(20):
+            status, _b = public_call('POST', f'{api_url}/storage/v1/bucket',
+                                     body={'name': bucket, 'public': True},
+                                     headers=storage_headers)
+            if status in (200, 201, 409):
+                break
+            time.sleep(3)
+        record('creates a storage bucket', status in (200, 201, 409), f'HTTP {status}')
+
+        payload = {'probe': 'e2e-storage-163'}
+        status, _b = public_call('POST', f'{api_url}/storage/v1/object/{bucket}/probe.json',
+                                 body=payload, headers=storage_headers)
+        record('uploads an object', status in (200, 201), f'HTTP {status}')
+
+        status, body = public_call('GET',
+                                   f'{api_url}/storage/v1/object/public/{bucket}/probe.json')
+        record('downloads the object byte-identically',
+               status == 200 and body == payload, f'HTTP {status}')
 
         # 5. database: schema and rows, through the platform SQL endpoint
         create_sql = (
