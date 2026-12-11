@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-135 issues · 119 open · 16 closed · 13 specs. Regenerated on every push and issue change.
+135 issues · 118 open · 17 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -154,11 +154,11 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#61](https://github.com/supabase-multitenant/supabase-multitenant/issues/61) | User management page (list users, roles, enable/disable) | open | ux, admin | Admin Overview & Settings | 007-admin-overview-and-settings | US2 |
 | [#60](https://github.com/supabase-multitenant/supabase-multitenant/issues/60) | System settings page (panel domain, defaults for new projects) | open | admin | Admin Overview & Settings | 007-admin-overview-and-settings | US3 |
 
-### [`008-hardening-docs-and-release`](008-hardening-docs-and-release/spec.md) — 8 issues, 8 open
+### [`008-hardening-docs-and-release`](008-hardening-docs-and-release/spec.md) — 8 issues, 7 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
-| [#113](https://github.com/supabase-multitenant/supabase-multitenant/issues/113) | Security: per-project secret files (docker/.env, .env.functions) are world-readable | open | security, platform | Hardening, Docs & Release | 008-hardening-docs-and-release | US1 |
+| [#113](https://github.com/supabase-multitenant/supabase-multitenant/issues/113) | Security: per-project secret files (docker/.env, .env.functions) are world-readable | closed | security, platform | Hardening, Docs & Release | 008-hardening-docs-and-release | US1 |
 | [#62](https://github.com/supabase-multitenant/supabase-multitenant/issues/62) | Security review: cookie domain, session fixation, CSRF, rate limiting, secret storage | open | security | Hardening, Docs & Release | 008-hardening-docs-and-release | US2 |
 | [#72](https://github.com/supabase-multitenant/supabase-multitenant/issues/72) | E2E test: register -> org -> project -> Studio via gateway | open | docs | Hardening, Docs & Release | 008-hardening-docs-and-release | US3 |
 | [#73](https://github.com/supabase-multitenant/supabase-multitenant/issues/73) | Release: version bump, CHANGELOG, Docker Hub + GHCR, Coolify template update | open | docs | Hardening, Docs & Release | 008-hardening-docs-and-release | US4 |
