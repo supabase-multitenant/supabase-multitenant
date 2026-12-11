@@ -1,5 +1,6 @@
 'use client'
 
+import { ProjectFunctions } from '@/components/project-functions'
 import { ProjectLogs } from '@/components/project-logs'
 import { ProjectUsage } from '@/components/project-usage'
 import { useState } from 'react'
@@ -558,6 +559,7 @@ export function ProjectClient({
 
       {can('analytics:read') && <ProjectUsage projectId={project.id} />}
 
+      {can('project:deploy') && <ProjectFunctions projectId={project.id} apiUrl={publicUrl} />}
       {can('project:deploy') && <ProjectLogs projectId={project.id} />}
 
       {project.description && (
