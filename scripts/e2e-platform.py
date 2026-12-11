@@ -242,8 +242,13 @@ def main() -> int:
         record('reads the row back (SELECT)', rows == 1, f'rows={rows}')
 
         # 6. API keys on the data plane: anon for reading, service_role for privileged work
-        status, body = public_call('GET', f'{api_url}/rest/v1/e2e_items?select=id,label',
-                                   headers={'apikey': anon, 'Authorization': f'Bearer {anon}'})
+        # The schema cache reload is asynchronous, so give it a moment before asserting.
+        for _ in range(10):
+            status, body = public_call('GET', f'{api_url}/rest/v1/e2e_items?select=id,label',
+                                       headers={'apikey': anon, 'Authorization': f'Bearer {anon}'})
+            if status == 200:
+                break
+            time.sleep(2)
         record('the anon API key reads through the REST API',
                status == 200 and isinstance(body, list) and len(body) == 1, f'HTTP {status}')
 
@@ -411,16 +416,23 @@ def main() -> int:
         record('rotates the project API keys and JWT secret', bool(rotated), f'HTTP {status}')
 
         if rotated:
+            status, fresh = call(args.panel, 'GET', f'/api/projects/{project_id}/credentials', token)
+            new_anon = fresh['api']['anonKey'] if status == 200 and isinstance(fresh, dict) else ''
+
+            # The gateway is reloaded and services restarted by the rotation; wait for it to settle.
+            new_status = 0
+            for _ in range(30):
+                new_status, _b = public_call(
+                    'GET', f'{api_url}/rest/v1/e2e_items?select=id&limit=1',
+                    headers={'apikey': new_anon, 'Authorization': f'Bearer {new_anon}'})
+                if new_status == 200:
+                    break
+                time.sleep(3)
+
             old_status, _b = public_call(
                 'GET', f'{api_url}/rest/v1/e2e_items?select=id&limit=1',
                 headers={'apikey': anon, 'Authorization': f'Bearer {anon}'})
             record('the old anon key is rejected', old_status == 401, f'HTTP {old_status}')
-
-            status, fresh = call(args.panel, 'GET', f'/api/projects/{project_id}/credentials', token)
-            new_anon = fresh['api']['anonKey'] if status == 200 and isinstance(fresh, dict) else ''
-            new_status, _b = public_call(
-                'GET', f'{api_url}/rest/v1/e2e_items?select=id&limit=1',
-                headers={'apikey': new_anon, 'Authorization': f'Bearer {new_anon}'})
             record('the new anon key works and differs from the old one',
                    new_status == 200 and new_anon and new_anon != anon,
                    f'HTTP {new_status}')

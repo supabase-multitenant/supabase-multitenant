@@ -8,8 +8,9 @@ import { recordAudit, requireProjectPermission } from '@/lib/access'
 import { prisma } from '@/lib/db'
 import { getProjectsBasePath } from '@/lib/paths'
 import { updateProjectEnvVars } from '@/lib/project'
-import { recreateServices } from '@/lib/service-groups'
+import { recreateServices, waitForServicesRunning } from '@/lib/service-groups'
 import { generateJwtSecret, mintProjectKeys } from '@/lib/supabase-jwt'
+import { tenantContainerName } from '@/lib/gateway'
 import { syncSharedGateway } from '@/lib/tenant-gateway-apply'
 
 export const dynamic = 'force-dynamic'
@@ -78,6 +79,12 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
 
   const projectDir = path.join(getProjectsBasePath(), project.slug, 'docker')
   const recreated = await recreateServices(projectDir, KEY_AWARE_SERVICES)
+  // Recreating returns before the containers answer. Waiting here means the caller's very next
+  // request sees the new keys rather than a 502 from a gateway pointing at a booting service.
+  const readiness = await waitForServicesRunning(
+    recreated.map((service) => tenantContainerName(project.slug, service)),
+    60000
+  )
   const gateway = await syncSharedGateway()
 
   await recordAudit({
@@ -95,6 +102,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     ok: true,
     keys: { anonKey, serviceRoleKey },
     recreated,
+    pending: readiness.pending,
     gateway: { tenants: gateway.tenants },
     invalidatesSessions: true,
     note: 'Every access and refresh token signed with the old secret is now invalid. Clients must use the new keys.',
