@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,8 +118,8 @@ def render(issues: list[dict], mapping: dict[str, dict]) -> str:
         "> labels and milestone come from GitHub. Specs are the source of truth for scope,",
         "> priority and done-ness; GitHub is the discussion and mirror layer.",
         "",
-        f"Seeded {date.today().isoformat()} · {len(issues)} issues · {open_count} open · "
-        f"{len(issues) - open_count} closed · {len(by_spec)} specs",
+        f"{len(issues)} issues · {open_count} open · {len(issues) - open_count} closed · "
+        f"{len(by_spec)} specs. Regenerated on every push and issue change.",
         "",
     ]
 

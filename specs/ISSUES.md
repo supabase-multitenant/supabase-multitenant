@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-Seeded 2026-12-11 · 135 issues · 119 open · 16 closed · 13 specs
+135 issues · 119 open · 16 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 

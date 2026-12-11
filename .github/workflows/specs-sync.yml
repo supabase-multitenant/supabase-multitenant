@@ -1,0 +1,52 @@
+# Specs <-> GitHub drift check.
+#
+# specs/ is the source of truth; GitHub mirrors it through specs/issue-map.json.
+#
+# Two different things are checked, with different severities:
+#   - Coverage drift (an issue no spec story owns, or a map entry for an issue that no longer
+#     exists) is a hard failure on every trigger. That is the real invariant: nothing is tracked
+#     only on GitHub.
+#   - A stale committed index is only a warning. ISSUES.md carries each issue's title and state,
+#     so closing, reopening or retitling an issue legitimately makes it stale; failing on that
+#     would turn main red every time someone closes an issue. The next regeneration fixes it.
+#
+# Runs on every issue change as well as every push and PR, so opening an unspecced issue turns
+# the check red immediately rather than at the next release.
+
+name: Specs Sync
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  issues:
+    types: [opened, closed, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: specs-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drift:
+    name: Issues and specs in sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Regenerate specs/ISSUES.md from GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/specs-sync-issues.py
+
+      - name: Warn when the committed index is stale
+        run: |
+          if ! git diff --exit-code -- specs/ISSUES.md; then
+            echo "::warning file=specs/ISSUES.md::The committed index is stale. Run 'python3 scripts/specs-sync-issues.py' and commit the result."
+          fi
