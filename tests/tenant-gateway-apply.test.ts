@@ -51,6 +51,18 @@ describe('gateway bootstrap', () => {
     expect(yaml).toContain('path: /etc/envoy/lds.yaml')
     expect(yaml).toContain('resource_api_version: V3')
   })
+
+  it('never gives the admin API a TCP address, so tenant code cannot reach it (#165)', () => {
+    const yaml = gatewayBootstrapConfig()
+    expect(yaml).toContain('pipe:')
+    expect(yaml).toContain('path: /run/envoy-admin/admin.sock')
+    expect(yaml).toContain('mode: 0600')
+    // The gateway is attached to every tenant network; a TCP admin listener leaks every tenant's
+    // keys through /config_dump and lets any tenant stop the gateway with /quitquitquit.
+    expect(yaml).not.toMatch(/admin:[\s\S]*socket_address/)
+    expect(yaml).not.toContain('port_value: 9901')
+    expect(yaml).not.toContain('0.0.0.0')
+  })
 })
 
 const cluster = (name: string) => `    - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster

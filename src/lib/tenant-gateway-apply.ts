@@ -13,6 +13,7 @@
  * derived, never hand-edited, so it cannot drift away from what the panel believes exists.
  */
 import { exec } from 'child_process'
+import http from 'node:http'
 import net from 'node:net'
 import { promises as fs } from 'fs'
 import * as path from 'path'
@@ -201,8 +202,9 @@ export async function writeGatewayConfig(
   return ports
 }
 
-/** Where Envoy's admin API answers. Published so the panel can confirm a reload was applied. */
-export const GATEWAY_ADMIN_URL = process.env.GATEWAY_ADMIN_URL ?? 'http://10.0.2.1:19901'
+/** The admin unix socket as the PANEL sees it (both mount the same host directory). */
+export const GATEWAY_ADMIN_SOCKET =
+  process.env.GATEWAY_ADMIN_SOCKET ?? '/data/shared/gateway/admin/admin.sock'
 
 async function readIfPresent(file: string): Promise<string> {
   try {
@@ -271,13 +273,32 @@ export function listenerNames(doc: string): string[] {
 
 type AdminConfig = { clusters: Set<string>; listeners: Set<string> }
 
+/** GET a path from the gateway's admin API over its unix socket. */
+export function gatewayAdminRequest(pathname: string, timeoutMs = 2000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const request = http.get(
+      { socketPath: GATEWAY_ADMIN_SOCKET, path: pathname, timeout: timeoutMs },
+      (response) => {
+        const chunks: Buffer[] = []
+        response.on('data', (chunk: Buffer) => chunks.push(chunk))
+        response.on('end', () => {
+          if ((response.statusCode ?? 500) >= 400) {
+            reject(new Error(`admin ${pathname} answered ${response.statusCode}`))
+            return
+          }
+          resolve(Buffer.concat(chunks).toString('utf8'))
+        })
+      }
+    )
+    request.on('timeout', () => request.destroy(new Error('admin request timed out')))
+    request.on('error', reject)
+  })
+}
+
 async function readGatewayAdmin(): Promise<AdminConfig | null> {
   try {
-    const response = await fetch(`${GATEWAY_ADMIN_URL}/config_dump`, {
-      signal: AbortSignal.timeout(2000),
-    })
-    if (!response.ok) return null
-    const dump = (await response.json()) as { configs?: Array<{ '@type'?: string; name?: string }> }
+    const body = await gatewayAdminRequest('/config_dump')
+    const dump = JSON.parse(body) as { configs?: Array<{ '@type'?: string; name?: string }> }
     const clusters = new Set<string>()
     const listeners = new Set<string>()
     for (const config of dump.configs ?? []) {
@@ -385,9 +406,13 @@ dynamic_resources:
       watched_directory: { path: /etc/envoy }
     resource_api_version: V3
 node: { cluster: smbt_shared, id: smbt_shared_node }
+# A unix socket, never a TCP address: the gateway is attached to every tenant network, so a TCP
+# admin interface is reachable from tenant code, and /config_dump exposes every tenant's keys.
 admin:
   address:
-    socket_address: { address: 0.0.0.0, port_value: 9901 }
+    pipe:
+      path: /run/envoy-admin/admin.sock
+      mode: 0600
 `
 }
 

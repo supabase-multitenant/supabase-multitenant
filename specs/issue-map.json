@@ -624,6 +624,10 @@
     "164": {
       "spec": "011-supabase-cloud-parity",
       "story": "US12"
+    },
+    "165": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US4"
     }
   }
 }

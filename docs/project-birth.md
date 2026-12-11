@@ -137,13 +137,19 @@ the panel) works fine. Create it with:
 docker run -d --name smbt-shared-gateway --restart unless-stopped --user 0:0 \
   --network supabase-multitenant-network \
   -p 10.0.2.1:11130-11149:8100-8119 \
-  -p 10.0.2.1:19901:9901 \
   -v /data/shared/gateway/envoy:/etc/envoy:ro \
+  -v /data/shared/gateway/admin:/run/envoy-admin \
   envoyproxy/envoy:v1.39.1 --config-path /etc/envoy/envoy.yaml --log-level warn
 ```
 
 `--user 0:0` and the port range are both load-bearing: the config files are `0600 root` and
 the range has to cover `MAX_TENANTS` (20) rather than the current count.
+
+**The admin API must never be a TCP listener.** The gateway is attached to every tenant network, so
+`admin.address.socket_address` is reachable from tenant code: `/config_dump` exposes every tenant's
+keys and `/quitquitquit` stops the gateway for everyone. It listens on a unix socket instead
+(`/run/envoy-admin/admin.sock`, mode 0600) in the directory mounted above; the panel reads it over
+`socketPath`. Never publish an admin port.
 
 **The config must be readable by the container.** `docker restart` keeps working after the
 generator rewrites the files, but if anything chmods them to `0600` envoy exits with

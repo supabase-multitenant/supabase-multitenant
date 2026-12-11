@@ -115,7 +115,7 @@ STORY_STATUS = {
     ("010", 1): ("part", "#118, #123 open; #119 closed (boundary invariant)."),
     ("010", 2): ("part", "In production; per-tenant fault isolation shipped in 0daee48. #120 open."),
     ("010", 3): ("draft", "#121 open: pooler and imgproxy still per project."),
-    ("010", 4): ("draft", "#125 open: no isolation suite yet."),
+    ("010", 4): ("part", "#125 open: no isolation suite yet; the #165 admin-socket fix and its bootstrap test are in."),
     ("010", 5): ("draft", "#122 open, deliberately last."),
     ("010", 6): ("part", "#126 pause/resume and #127 export/import built, issues open."),
     ("010", 7): ("draft", "#124 open: the four legacy projects still run the old layout."),

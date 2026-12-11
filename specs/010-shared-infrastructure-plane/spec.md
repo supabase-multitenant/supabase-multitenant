@@ -55,6 +55,8 @@ Supavisor (multi-tenant by design, with its own metadata DB) and imgproxy are ho
 
 ### User Story 4 - Shared components fail safely and isolation is continuously tested (Priority: P1, before phase 3)
 
+**Security consequence, found live (#165):** the gateway's own admin API was a TCP listener on every tenant network, so tenant code could read every tenant's keys (`/config_dump`) and stop the gateway for everyone (`/quitquitquit`). The bootstrap now gives the admin interface a unix socket only, mounted to the panel, and a regression test refuses any TCP admin address. The isolation suite must include this class of probe: shared-plane control surfaces must not be reachable from tenant networks.
+
 Health checks, restart policies and a written blast radius and recovery procedure for each shared component. A tenant-isolation suite covers gateway routing, pooler credentials and Studio enumeration (#125).
 
 **Why this priority**: phases 1–3 move isolation from *structural* to *maintained*. Without this, the shared plane is a liability (ADR-0003).
