@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { recordAudit, requireProjectPermission } from '@/lib/access'
-import { EdgeFunctionError, deployFunction, listFunctions } from '@/lib/edge-functions'
+import { EdgeFunctionError, deployFunction, listFunctions, restartFunctionsRuntime } from '@/lib/edge-functions'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -41,6 +41,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   }
   try {
     const fn = await deployFunction(auth.project.slug, body.name as string, body.source)
+    // A replaced function may still be held by a running worker; drop them so the new code serves.
+    if (fn.replaced) await restartFunctionsRuntime(auth.project.slug)
     await recordAudit({
       action: 'project.function.deploy',
       organizationId: auth.project.organizationId,

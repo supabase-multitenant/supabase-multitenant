@@ -29,8 +29,8 @@ describe('edge functions from the panel (#149)', () => {
   })
 
   it('deploys, lists, replaces and deletes', async () => {
-    await deployFunction('p-1', 'hello', 'Deno.serve(() => new Response("1"))')
-    await deployFunction('p-1', 'hello', 'Deno.serve(() => new Response("2"))')
+    expect((await deployFunction('p-1', 'hello', 'Deno.serve(() => new Response("1"))')).replaced).toBe(false)
+    expect((await deployFunction('p-1', 'hello', 'Deno.serve(() => new Response("2"))')).replaced).toBe(true)
     expect((await listFunctions('p-1')).map((f) => f.name)).toEqual(['hello'])
     expect(await readFile(path.join(functionsDir('p-1'), 'hello', 'index.ts'), 'utf8')).toContain('"2"')
     await deleteFunction('p-1', 'hello')

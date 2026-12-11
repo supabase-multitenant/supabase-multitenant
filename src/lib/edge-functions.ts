@@ -54,6 +54,11 @@ export interface EdgeFunctionInfo {
   sizeBytes: number
 }
 
+export interface DeployedFunction extends EdgeFunctionInfo {
+  /** An earlier version existed, so running workers may still hold it. */
+  replaced: boolean
+}
+
 export async function listFunctions(slug: string): Promise<EdgeFunctionInfo[]> {
   const dir = functionsDir(slug)
   let entries: import('node:fs').Dirent[]
@@ -90,7 +95,7 @@ export async function readFunctionSource(slug: string, name: string): Promise<st
 }
 
 /** Write (create or replace) a function's `index.ts`, atomically. */
-export async function deployFunction(slug: string, name: string, source: unknown): Promise<EdgeFunctionInfo> {
+export async function deployFunction(slug: string, name: string, source: unknown): Promise<DeployedFunction> {
   assertFunctionName(name)
   if (typeof source !== 'string' || source.trim() === '') {
     throw new EdgeFunctionError('`source` must be the non-empty contents of index.ts')
@@ -101,11 +106,46 @@ export async function deployFunction(slug: string, name: string, source: unknown
   const dir = path.join(functionsDir(slug), name)
   await fs.mkdir(dir, { recursive: true })
   const target = path.join(dir, 'index.ts')
+  const replaced = await fs
+    .access(target)
+    .then(() => true)
+    .catch(() => false)
   const tmp = `${target}.tmp-${process.pid}-${Date.now()}`
   await fs.writeFile(tmp, source, { mode: 0o644 })
   await fs.rename(tmp, target)
   const stat = await fs.stat(target)
-  return { name, updatedAt: stat.mtime.toISOString(), sizeBytes: stat.size }
+  return { name, updatedAt: stat.mtime.toISOString(), sizeBytes: stat.size, replaced }
+}
+
+/**
+ * Drop every running worker so a replaced or deleted function stops serving its old code.
+ *
+ * The runtime's `main` router reuses a function's worker for up to a minute (no `forceCreate`),
+ * so without this a deleted function keeps answering and a redeploy keeps the old code. A new
+ * function needs no restart. Best-effort: a project with the functions service off has nothing
+ * to restart.
+ */
+export async function restartFunctionsRuntime(slug: string): Promise<boolean> {
+  const container = `${slug}-edge-functions`
+  try {
+    await execAsync(`docker restart --time 5 ${container}`, { timeout: 60000 })
+  } catch {
+    return false
+  }
+  for (let i = 0; i < 30; i++) {
+    try {
+      const { stdout } = await execAsync(
+        `docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' ${container}`,
+        { timeout: 10000 }
+      )
+      const [status, health] = stdout.trim().split('|')
+      if (status === 'running' && (health === 'healthy' || health === 'none')) return true
+    } catch {
+      // keep waiting
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  return true
 }
 
 export async function deleteFunction(slug: string, name: string): Promise<void> {

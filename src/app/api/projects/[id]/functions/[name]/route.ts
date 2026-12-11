@@ -6,6 +6,7 @@ import {
   deleteFunction,
   functionLogs,
   readFunctionSource,
+  restartFunctionsRuntime,
 } from '@/lib/edge-functions'
 
 interface RouteContext {
@@ -41,6 +42,8 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
   if ('response' in auth && auth.response) return auth.response
   try {
     await deleteFunction(auth.project.slug, name)
+    // Otherwise a running worker keeps answering for the deleted function.
+    await restartFunctionsRuntime(auth.project.slug)
     await recordAudit({
       action: 'project.function.delete',
       organizationId: auth.project.organizationId,
