@@ -36,6 +36,9 @@ function statusLabel(status: string) {
   if (status === 'paused') return 'Project is paused'
   if (status === 'provisioning') return 'Provisioning'
   if (status === 'stopped') return 'Stopped'
+  if (status === 'missing') return 'Containers missing'
+  if (status === 'down') return 'Not running'
+  if (status === 'degraded') return 'Degraded'
   return 'Healthy'
 }
 
@@ -175,7 +178,9 @@ export function OrgProjects({
                       className={`h-1.5 w-1.5 rounded-full ${
                         p.status === 'active'
                           ? 'bg-brand'
-                          : p.status === 'provisioning'
+                          : p.status === 'missing' || p.status === 'down'
+                            ? 'bg-red-500'
+                            : p.status === 'provisioning' || p.status === 'degraded'
                             ? 'bg-amber-400'
                             : 'bg-muted-foreground'
                       }`}

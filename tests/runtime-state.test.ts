@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { runtimeStates } from '../src/lib/runtime-state'
+import { displayStatus, runtimeStates } from '../src/lib/runtime-state'
 
 describe('runtimeStates', () => {
   const lines = [
@@ -25,12 +25,29 @@ describe('runtimeStates', () => {
     expect(out['b-2'].state).toBe('degraded')
     expect(out['b-2'].problems).toEqual(['b-2-rest'])
   })
-  it('is down when the database is not up, or there are no containers at all', () => {
+  it('is down when the database is not up', () => {
     expect(out['c-3'].state).toBe('down')
-    expect(out['ghost-4']).toEqual({ state: 'down', problems: [] })
+  })
+  it('is missing when the project has no containers at all (#161 ghost rows)', () => {
+    expect(out['ghost-4']).toEqual({ state: 'missing', problems: [] })
   })
   it('gives a container to the longest matching slug', () => {
     expect(out['a-1-extra'].state).toBe('degraded') // db up, no rest
     expect(out['a-1'].problems).toEqual([])
+  })
+})
+
+describe('displayStatus', () => {
+  it('keeps the row status when the runtime agrees or is unknown', () => {
+    expect(displayStatus('active', { state: 'running', problems: [] })).toBe('active')
+    expect(displayStatus('active', null)).toBe('active')
+  })
+  it('never lets an active row hide a missing or down project', () => {
+    expect(displayStatus('active', { state: 'missing', problems: [] })).toBe('missing')
+    expect(displayStatus('active', { state: 'down', problems: ['x-db'] })).toBe('down')
+    expect(displayStatus('active', { state: 'degraded', problems: ['x-rest'] })).toBe('degraded')
+  })
+  it('leaves a paused project paused even though its containers are stopped', () => {
+    expect(displayStatus('paused', { state: 'down', problems: ['x-db'] })).toBe('paused')
   })
 })

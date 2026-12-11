@@ -2,6 +2,8 @@ import { notFound, redirect } from 'next/navigation'
 import { AppTopbar } from '@/components/app-topbar'
 import { getSessionUser } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { displayStatus } from '@/lib/runtime-state'
+import { liveRuntimeStates } from '@/lib/runtime-state-live'
 import { OrgProjects } from './projects-client'
 
 export const dynamic = 'force-dynamic'
@@ -20,6 +22,9 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
   })
   if (!org) notFound()
 
+  // The row says what the project should be; the containers say what it is (#161).
+  const runtime = await liveRuntimeStates(org.projects.map((p) => p.slug))
+
   return (
     <div className="min-h-screen bg-background">
       <AppTopbar
@@ -37,7 +42,7 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
           id: p.id,
           name: p.name,
           region: p.region ?? 'eu-central-1',
-          status: p.status,
+          status: displayStatus(p.status, runtime?.[p.slug]),
         }))}
       />
     </div>

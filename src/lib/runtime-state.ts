@@ -6,7 +6,8 @@
  * with no database at all. This turns one `docker ps -a` listing into an honest state per project.
  */
 
-export type RuntimeState = 'running' | 'degraded' | 'down'
+/** `missing`: the row exists but no container of the project exists at all (a ghost, #161). */
+export type RuntimeState = 'running' | 'degraded' | 'down' | 'missing'
 
 export interface RuntimeSummary {
   state: RuntimeState
@@ -43,7 +44,9 @@ export function runtimeStates(slugs: string[], lines: string[]): Record<string, 
     const db = containers.find((c) => c.name === `${slug}-db`)
     const rest = containers.find((c) => c.name === `${slug}-rest`)
     const problems = containers.filter((c) => isProblem(slug, c.name, c.status)).map((c) => c.name)
-    if (!db || !isUp(db.status)) {
+    if (containers.length === 0) {
+      result[slug] = { state: 'missing', problems: [] }
+    } else if (!db || !isUp(db.status)) {
       result[slug] = { state: 'down', problems }
     } else if (!rest || problems.length > 0) {
       result[slug] = { state: 'degraded', problems: rest ? problems : [...problems, `${slug}-rest`] }
@@ -52,4 +55,15 @@ export function runtimeStates(slugs: string[], lines: string[]): Record<string, 
     }
   }
   return result
+}
+
+/**
+ * The status a person should see for a project: the row's own status, unless the row says
+ * `active` and the containers disagree. A paused project with stopped containers is just paused.
+ */
+export type DisplayStatus = string
+
+export function displayStatus(status: string, runtime: RuntimeSummary | null | undefined): DisplayStatus {
+  if (status !== 'active' || !runtime || runtime.state === 'running') return status
+  return runtime.state
 }
