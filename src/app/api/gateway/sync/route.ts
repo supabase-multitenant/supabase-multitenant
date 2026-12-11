@@ -6,6 +6,7 @@ import { isSystemAdmin } from '@/lib/system-admin'
 import { projectsForGateway, syncSharedGateway } from '@/lib/tenant-gateway-apply'
 import { slotFromEnv, tenantSlot } from '@/lib/tenant-gateway'
 import { platformBaseDomainOrThrow, writeTenantRouterFile } from '@/lib/tenant-provisioning'
+import { tightenTenantSecretFiles } from '@/lib/tenant-secret-files'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,6 +66,18 @@ export async function POST() {
 
     const synced = await syncSharedGateway()
 
+    // Repair half of #113: tighten secret files written before the writer set the mode. Syncing
+    // the gateway is the documented "put the data plane back right" action, so the repair rides
+    // along with it instead of needing a second operation an operator has to remember.
+    const secretFiles = await tightenTenantSecretFiles(projects.map((project) => project.slug))
+    if (secretFiles.failed.length > 0) {
+      console.error(
+        `Gateway sync: could not tighten ${secretFiles.failed.length} secret file(s): ${secretFiles.failed
+          .map((f) => `${f.file} (${f.error})`)
+          .join(', ')}`
+      )
+    }
+
     return NextResponse.json({
       ok: true,
       tenants: synced.tenants,
@@ -72,6 +85,7 @@ export async function POST() {
       skipped: synced.skipped,
       missingSlots,
       routers,
+      secretFiles,
     })
   } catch (error) {
     return NextResponse.json(
