@@ -32,6 +32,18 @@ DEFAULT_PANEL = 'https://fmhych0pt0irtksig4kciewg.213.47.80.26.sslip.io'
 TOKEN_FILE = '/home/z370n/.secure-upload/platform-api-token.txt'
 SCHEMAS = ('public', 'auth', 'storage')
 
+# What a backup actually carries for the platform-managed schemas (PLATFORM_DATA_TABLES in
+# src/lib/backup-restore-list.ts). Everything else in auth/storage is either platform bookkeeping
+# (schema_migrations, migrations) or per-session state that signing in changes (sessions,
+# refresh_tokens, mfa_amr_claims): comparing those would report the verifier's own login as a
+# migration mismatch.
+COMPARED_COUNTS = (
+    'auth.users',
+    'auth.identities',
+    'storage.buckets',
+    'storage.objects',
+)
+
 checks: list[dict] = []
 
 
@@ -129,9 +141,9 @@ class Side:
         if self.dsn:
             return
         status, projects = call(self.panel, 'GET', '/api/platform/projects', self.token)
-        if status != 200 or not isinstance(projects, list):
+        rows = projects if isinstance(projects, list) else (projects or {}).get('projects', [])
+        if status != 200 or not isinstance(rows, list):
             raise SystemExit(f'{self.label}: cannot list projects (HTTP {status})')
-        rows = projects if isinstance(projects, list) else projects.get('projects', [])
         match = next((p for p in rows if self.ref in (p.get('id'), p.get('slug'))), None)
         if not match:
             raise SystemExit(f'{self.label}: no project with id or slug {self.ref!r}')
@@ -232,10 +244,12 @@ def collect(side: Side, sample: int) -> dict:
         if len(row) >= 2:
             facts['functions'][row[0]] = int(row[1])
 
+    # information_schema has no schema_privileges view in Postgres; read the ACL directly.
     facts['public_schema_grants'] = sorted(
         tuple(row[:2]) for row in side.rows(
-            "select grantee, privilege_type from information_schema.schema_privileges "
-            "where schema_name = 'public' order by 1, 2"
+            "select case when acl.grantee = 0 then 'PUBLIC' else pg_get_userbyid(acl.grantee) end, "
+            "acl.privilege_type from pg_namespace n, aclexplode(n.nspacl) acl "
+            "where n.nspname = 'public' order by 1, 2"
         ) if len(row) >= 2
     )
     facts['public_table_grants'] = sorted(
@@ -277,8 +291,28 @@ def collect(side: Side, sample: int) -> dict:
 
 def compare_facts(source: Side, target: Side, facts_a: dict, facts_b: dict, sample: int):
     record('tables in public/auth/storage', facts_a['tables'], facts_b['tables'])
-    record('per-table row counts', facts_a['counts'], facts_b['counts'])
-    record('sequence positions', facts_a['sequences'], facts_b['sequences'])
+    def compared_counts(counts: dict) -> dict:
+        selected = {name: count for name, count in counts.items()
+                    if name.startswith('public.') or name in COMPARED_COUNTS}
+        return selected
+
+    counts_a, counts_b = compared_counts(facts_a['counts']), compared_counts(facts_b['counts'])
+    if counts_a == counts_b:
+        record('per-table row counts (public, auth users/identities, storage buckets/objects)',
+               counts_a, counts_b)
+    else:
+        # Name each table that differs, so a failed run says exactly what to look at.
+        for table in sorted(set(counts_a) | set(counts_b)):
+            if counts_a.get(table) != counts_b.get(table):
+                record(f'row count {table}', counts_a.get(table), counts_b.get(table),
+                       'this table differs between source and target')
+    def public_sequences(sequences: dict) -> dict:
+        # auth sequences move when a session is created; only the application's own sequences
+        # describe migrated data.
+        return {name: value for name, value in sequences.items() if name.startswith('public.')}
+
+    record('sequence positions (public schema)',
+           public_sequences(facts_a['sequences']), public_sequences(facts_b['sequences']))
     record('extensions (name and version)', facts_a['extensions'], facts_b['extensions'])
     record('row level security enabled per table', facts_a['rls'], facts_b['rls'])
     record('policy names, commands and roles per table', facts_a['policies'], facts_b['policies'])

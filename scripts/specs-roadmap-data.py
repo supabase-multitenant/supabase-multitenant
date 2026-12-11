@@ -108,7 +108,7 @@ STORY_STATUS = {
     ("008", 5): ("draft", "#71, #116 open."),
     ("009", 1): ("part", "#90-#92 mechanics proven on synthetic data; #101 closed."),
     ("009", 2): ("block", "#163 blocks storage verification; #93, #94, #96 open."),
-    ("009", 3): ("draft", "Only scripts/migration-dry-run.py as a first cut; the #97 harness is not built."),
+    ("009", 3): ("live", "#97 closed: scripts/migration-verify.py passes on a restored copy and names a deliberate break."),
     ("009", 4): ("wait", "The real move needs the owner's go-ahead (#98-#100)."),
     ("009", 5): ("draft", "#107 WAL archiving, #102 image pinning open."),
     ("009", 6): ("draft", "#103 open."),
