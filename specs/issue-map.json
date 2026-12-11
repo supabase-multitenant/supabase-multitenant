@@ -1,0 +1,625 @@
+{
+  "_comment": "Owning spec and story for every GitHub issue. Checked in; edited by hand when a new issue is opened or a spec story changes. scripts/specs-sync-issues.py fails when this drifts from GitHub. 'built' means the code is deployed but the issue is still open: a closing decision for the owner, not a claim that no work remains.",
+  "issues": {
+    "21": {
+      "spec": "002-foundations-and-decisions",
+      "story": "US2"
+    },
+    "22": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "built": true
+    },
+    "23": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "built": true
+    },
+    "24": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "built": true
+    },
+    "25": {
+      "spec": "003-authjs-integration",
+      "story": "US1",
+      "built": true
+    },
+    "26": {
+      "spec": "003-authjs-integration",
+      "story": "US3",
+      "built": true
+    },
+    "27": {
+      "spec": "003-authjs-integration",
+      "story": "US4",
+      "built": true
+    },
+    "28": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "built": true
+    },
+    "29": {
+      "spec": "003-authjs-integration",
+      "story": "US1",
+      "built": true
+    },
+    "30": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "built": true
+    },
+    "31": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "note": "not built: validateSession remains"
+    },
+    "32": {
+      "spec": "003-authjs-integration",
+      "story": "US2",
+      "note": "not built: validateSession remains"
+    },
+    "33": {
+      "spec": "004-users-roles-rbac",
+      "story": "US1",
+      "built": true
+    },
+    "34": {
+      "spec": "004-users-roles-rbac",
+      "story": "US1",
+      "built": true
+    },
+    "35": {
+      "spec": "004-users-roles-rbac",
+      "story": "US1",
+      "built": true
+    },
+    "36": {
+      "spec": "004-users-roles-rbac",
+      "story": "US2",
+      "built": true
+    },
+    "37": {
+      "spec": "004-users-roles-rbac",
+      "story": "US2",
+      "built": true
+    },
+    "38": {
+      "spec": "004-users-roles-rbac",
+      "story": "US3",
+      "note": "invitations built; email delivery is the gap"
+    },
+    "39": {
+      "spec": "004-users-roles-rbac",
+      "story": "US2",
+      "built": true
+    },
+    "40": {
+      "spec": "004-users-roles-rbac",
+      "story": "US1",
+      "built": true
+    },
+    "41": {
+      "spec": "005-system-db-and-registry",
+      "story": "US1"
+    },
+    "42": {
+      "spec": "005-system-db-and-registry",
+      "story": "US2"
+    },
+    "43": {
+      "spec": "005-system-db-and-registry",
+      "story": "US2"
+    },
+    "44": {
+      "spec": "005-system-db-and-registry",
+      "story": "US3"
+    },
+    "45": {
+      "spec": "005-system-db-and-registry",
+      "story": "US1"
+    },
+    "46": {
+      "spec": "005-system-db-and-registry",
+      "story": "US3"
+    },
+    "47": {
+      "spec": "005-system-db-and-registry",
+      "story": "US4"
+    },
+    "48": {
+      "spec": "006-supabase-like-ux",
+      "story": "US1",
+      "built": true
+    },
+    "49": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "built": true
+    },
+    "50": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "built": true
+    },
+    "51": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "built": true
+    },
+    "52": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "built": true
+    },
+    "53": {
+      "spec": "006-supabase-like-ux",
+      "story": "US3"
+    },
+    "54": {
+      "spec": "006-supabase-like-ux",
+      "story": "US4"
+    },
+    "55": {
+      "spec": "006-supabase-like-ux",
+      "story": "US5"
+    },
+    "56": {
+      "spec": "006-supabase-like-ux",
+      "story": "US6",
+      "built": true
+    },
+    "57": {
+      "spec": "006-supabase-like-ux",
+      "story": "US6",
+      "built": true
+    },
+    "58": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "note": "checklist owed"
+    },
+    "59": {
+      "spec": "007-admin-overview-and-settings",
+      "story": "US1"
+    },
+    "60": {
+      "spec": "007-admin-overview-and-settings",
+      "story": "US3"
+    },
+    "61": {
+      "spec": "007-admin-overview-and-settings",
+      "story": "US2"
+    },
+    "62": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US2"
+    },
+    "63": {
+      "spec": "013-ideas-backlog",
+      "story": "US2"
+    },
+    "64": {
+      "spec": "013-ideas-backlog",
+      "story": "US3"
+    },
+    "65": {
+      "spec": "013-ideas-backlog",
+      "story": "US4"
+    },
+    "66": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US1",
+      "note": "healthcheck correctness belongs with status truth"
+    },
+    "67": {
+      "spec": "013-ideas-backlog",
+      "story": "US5"
+    },
+    "68": {
+      "spec": "002-foundations-and-decisions",
+      "story": "US1"
+    },
+    "69": {
+      "spec": "002-foundations-and-decisions",
+      "story": "US1"
+    },
+    "70": {
+      "spec": "002-foundations-and-decisions",
+      "story": "US3"
+    },
+    "71": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US5"
+    },
+    "72": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US3"
+    },
+    "73": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US4"
+    },
+    "74": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US5"
+    },
+    "75": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US4"
+    },
+    "76": {
+      "spec": "004-users-roles-rbac",
+      "story": "US4"
+    },
+    "77": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": null,
+      "note": "fixed: AUTH_URL for Auth.js redirects"
+    },
+    "78": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US4"
+    },
+    "79": {
+      "spec": "006-supabase-like-ux",
+      "story": "US6",
+      "built": true
+    },
+    "80": {
+      "spec": "006-supabase-like-ux",
+      "story": "US6",
+      "built": true
+    },
+    "81": {
+      "spec": "006-supabase-like-ux",
+      "story": "US6",
+      "built": true
+    },
+    "82": {
+      "spec": "006-supabase-like-ux",
+      "story": "US6",
+      "built": true
+    },
+    "83": {
+      "spec": "006-supabase-like-ux",
+      "story": "US1",
+      "built": true
+    },
+    "84": {
+      "spec": "006-supabase-like-ux",
+      "story": "US1",
+      "built": true
+    },
+    "85": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "built": true
+    },
+    "86": {
+      "spec": "006-supabase-like-ux",
+      "story": "US2",
+      "built": true
+    },
+    "87": {
+      "spec": "006-supabase-like-ux",
+      "story": "US3"
+    },
+    "88": {
+      "spec": "006-supabase-like-ux",
+      "story": "US4"
+    },
+    "89": {
+      "spec": "006-supabase-like-ux",
+      "story": null,
+      "note": "note about the mockup, not work"
+    },
+    "90": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US1"
+    },
+    "91": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US1"
+    },
+    "92": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US1"
+    },
+    "93": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US2"
+    },
+    "94": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US2"
+    },
+    "95": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US4"
+    },
+    "96": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US2"
+    },
+    "97": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US3"
+    },
+    "98": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US4"
+    },
+    "99": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US4"
+    },
+    "100": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US4"
+    },
+    "101": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US1"
+    },
+    "102": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US5"
+    },
+    "103": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US6"
+    },
+    "104": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": null,
+      "note": "fixed in d637383"
+    },
+    "105": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": null,
+      "note": "fixed: middleware no longer treats backend failure as logged out"
+    },
+    "106": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US3"
+    },
+    "107": {
+      "spec": "009-cloud-to-self-hosted-migration",
+      "story": "US5"
+    },
+    "108": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US3"
+    },
+    "109": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US3"
+    },
+    "110": {
+      "spec": "003-authjs-integration",
+      "story": "US3",
+      "built": true,
+      "related": [
+        "011-supabase-cloud-parity"
+      ],
+      "note": "code complete and deployed; needs live Google credentials"
+    },
+    "113": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US1"
+    },
+    "114": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US4"
+    },
+    "115": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US4"
+    },
+    "116": {
+      "spec": "008-hardening-docs-and-release",
+      "story": "US5"
+    },
+    "117": {
+      "spec": "006-supabase-like-ux",
+      "story": "US3"
+    },
+    "118": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US1"
+    },
+    "119": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US1"
+    },
+    "120": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US2",
+      "built": true
+    },
+    "121": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US3"
+    },
+    "122": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US5"
+    },
+    "123": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US1"
+    },
+    "124": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US7"
+    },
+    "125": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US4"
+    },
+    "126": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US6",
+      "built": true,
+      "related": [
+        "009-cloud-to-self-hosted-migration"
+      ]
+    },
+    "127": {
+      "spec": "010-shared-infrastructure-plane",
+      "story": "US6",
+      "built": true,
+      "related": [
+        "009-cloud-to-self-hosted-migration"
+      ]
+    },
+    "133": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US1"
+    },
+    "134": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US5"
+    },
+    "135": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US2"
+    },
+    "136": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US3"
+    },
+    "137": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US4",
+      "related": [
+        "011-supabase-cloud-parity"
+      ]
+    },
+    "138": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US4",
+      "related": [
+        "011-supabase-cloud-parity"
+      ]
+    },
+    "139": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US2"
+    },
+    "140": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US7"
+    },
+    "141": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US1"
+    },
+    "142": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US6",
+      "related": [
+        "011-supabase-cloud-parity"
+      ]
+    },
+    "143": {
+      "spec": "012-tenancy-security-hardening",
+      "story": "US8"
+    },
+    "144": {
+      "spec": "013-ideas-backlog",
+      "story": "US1",
+      "note": "phase 1 built (0d15fd3); phase 2 open"
+    },
+    "145": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US1"
+    },
+    "146": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US2",
+      "built": true
+    },
+    "147": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US3",
+      "built": true
+    },
+    "148": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US4",
+      "related": [
+        "010-shared-infrastructure-plane"
+      ],
+      "note": "creation-time opt-in works; existing projects cannot gain a service"
+    },
+    "149": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US7"
+    },
+    "150": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US5",
+      "built": true
+    },
+    "151": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US6",
+      "built": true
+    },
+    "152": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US8"
+    },
+    "153": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US9"
+    },
+    "154": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US6",
+      "built": true
+    },
+    "155": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US3"
+    },
+    "156": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US10",
+      "related": [
+        "001-tech-debt-and-platform-bugs"
+      ],
+      "note": "blocked by #163"
+    },
+    "157": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US11"
+    },
+    "158": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US11"
+    },
+    "159": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US11",
+      "related": [
+        "012-tenancy-security-hardening"
+      ]
+    },
+    "160": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US5"
+    },
+    "161": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US1"
+    },
+    "163": {
+      "spec": "001-tech-debt-and-platform-bugs",
+      "story": "US2"
+    }
+  }
+}

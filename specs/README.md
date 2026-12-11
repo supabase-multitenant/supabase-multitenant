@@ -17,6 +17,8 @@ One directory per GitHub milestone, plus ledgers for issues that have no milesto
 ```text
 specs/
   README.md
+  ISSUES.md                              generated index of every issue (never edit)
+  issue-map.json                         owning spec + story per issue (hand-edited)
   000-wayfinding/                         destination, decisions, open questions
   001-tech-debt-and-platform-bugs/        standing ledger (no milestone)
   002-foundations-and-decisions/          milestone 1 · Foundations & Decisions
@@ -57,7 +59,21 @@ Spec Kit skills live in `.claude/skills/speckit-*`. The usual order for one mile
 
 ## Tracker split
 
-- **GitHub Issues** stay the source of truth for individual work items and their status. Specs link to them; they don't replace them.
-- **Specs** group issues into a milestone-level what/why/how.
+**`specs/` is the source of truth for scope, priority and done-ness.** GitHub is the discussion and mirror layer.
+
+- **Specs** own what is being built, in what order, and whether it is done. A story's status is a statement about the code, not about a GitHub checkbox.
+- **GitHub Issues** are where each work item is discussed, and they mirror the specs. An issue is opened for discussion; its owning spec story is where the scope lives.
+- **[`issue-map.json`](issue-map.json)** names the owning spec and story for every issue. It is checked in and edited by hand.
+- **[`ISSUES.md`](ISSUES.md)** is the generated index: every issue, grouped by spec, plus a **Built, still open on GitHub** list. **Never edit it by hand.**
 - **Decisions** go into `docs/adr/` (architecture) or `000-wayfinding/issues/` (open questions).
-- When an issue closes, update the ledger row in its spec.
+
+### Keeping the index in sync
+
+```bash
+python3 scripts/specs-sync-issues.py
+```
+
+It reads GitHub (read-only, via `gh`) and the map, then rewrites `ISSUES.md`. It exits non-zero and lists the offenders, writing nothing, when an issue on GitHub has no entry in `issue-map.json`, or when the map names an issue that no longer exists.
+
+**Every new issue must land in the same change as its map entry and a spec story.** Otherwise the sync fails — by design, so nothing is tracked only on GitHub. Closing an issue needs no map edit: the built list only shows issues that are still open. Update the story in its spec when the code changes.
+
