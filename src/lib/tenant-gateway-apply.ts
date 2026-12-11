@@ -38,6 +38,52 @@ export const GATEWAY_CONTAINER = 'smbt-shared-gateway'
 /** Where the gateway reads its config from (a host path; the panel has /data mounted). */
 export const GATEWAY_CONFIG_DIR = '/data/shared/gateway/envoy'
 
+/**
+ * The directory Envoy's unix admin socket lives in (host path; the panel has /data mounted).
+ *
+ * Envoy's entrypoint drops root to uid/gid 101 before it binds the socket, so this directory must
+ * exist and belong to 101 with mode 0700. A gateway recreated without it, or with a root-owned
+ * directory, crash-loops with "cannot bind '/run/envoy-admin/admin.sock'" and every tenant 502s —
+ * which is exactly what happened when the pipe bootstrap shipped before the mount (#165).
+ */
+export const GATEWAY_ADMIN_DIR = '/data/shared/gateway/admin'
+export const GATEWAY_ADMIN_UID = 101
+export const GATEWAY_ADMIN_GID = 101
+
+async function ensureGatewayAdminDir(): Promise<void> {
+  await fs.mkdir(GATEWAY_ADMIN_DIR, { recursive: true, mode: 0o700 })
+  await fs.chmod(GATEWAY_ADMIN_DIR, 0o700)
+  await fs.chown(GATEWAY_ADMIN_DIR, GATEWAY_ADMIN_UID, GATEWAY_ADMIN_GID)
+}
+
+/**
+ * Does the running gateway mount the admin directory?
+ *
+ * Pure so the refusal can be tested: `docker inspect --format '{{json .Mounts}}'` output in, yes or
+ * no out. The bootstrap is read only at gateway start, so writing a pipe admin into a container
+ * that lacks the mount does not "fail to upgrade" — it takes the gateway down.
+ */
+export function adminMountReady(mountsJson: string): boolean {
+  try {
+    const mounts = JSON.parse(mountsJson) as Array<{ Destination?: string }>
+    return mounts.some((mount) => mount.Destination === '/run/envoy-admin')
+  } catch {
+    return false
+  }
+}
+
+async function gatewayHasAdminMount(): Promise<boolean> {
+  try {
+    const { stdout } = await execAsync(
+      `docker inspect ${GATEWAY_CONTAINER} --format '{{json .Mounts}}'`,
+      { timeout: 10_000 }
+    )
+    return adminMountReady(stdout)
+  } catch {
+    return false
+  }
+}
+
 /** The per-tenant listener blueprint shipped with the core stack. */
 export function ldsTemplatePath(): string {
   return path.join(getCoreBasePath(), 'docker/volumes/api/envoy/lds.template.yaml')
@@ -427,6 +473,20 @@ export async function ensureGatewayBootstrap(): Promise<boolean> {
     current = ''
   }
   if (current === wanted) return false
+
+  // Pre-flight, not a hope: the new bootstrap makes the admin API a socket under a mounted
+  // directory. If the running container does not mount it, writing this file means crash-loop on
+  // the next restart and a platform-wide 502, so refuse and say what to do instead.
+  if (!(await gatewayHasAdminMount())) {
+    console.error(
+      `Gateway sync: refusing to write the socket-admin bootstrap — ${GATEWAY_CONTAINER} does not ` +
+        `mount /run/envoy-admin. Recreate it with ` +
+        `-v ${GATEWAY_ADMIN_DIR}:/run/envoy-admin (owner 101:101, mode 0700), then sync again.`
+    )
+    return false
+  }
+
+  await ensureGatewayAdminDir()
   await fs.mkdir(GATEWAY_CONFIG_DIR, { recursive: true })
   await writeConfigFile(file, wanted)
   return true

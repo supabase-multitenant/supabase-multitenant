@@ -134,6 +134,9 @@ nothing on the host can reach, and its API host answers `502` while its Studio (
 the panel) works fine. Create it with:
 
 ```bash
+test -d /data/shared/gateway/admin || mkdir -p /data/shared/gateway/admin
+chown 101:101 /data/shared/gateway/admin && chmod 700 /data/shared/gateway/admin
+
 docker run -d --name smbt-shared-gateway --restart unless-stopped --user 0:0 \
   --network supabase-multitenant-network \
   -p 10.0.2.1:11130-11149:8100-8119 \
@@ -141,6 +144,15 @@ docker run -d --name smbt-shared-gateway --restart unless-stopped --user 0:0 \
   -v /data/shared/gateway/admin:/run/envoy-admin \
   envoyproxy/envoy:v1.39.1 --config-path /etc/envoy/envoy.yaml --log-level warn
 ```
+
+Before recreating, create the admin directory as above: Envoy's entrypoint drops root to uid 101
+before binding the socket, so a missing or root-owned directory means
+`cannot bind '/run/envoy-admin/admin.sock'` and every tenant answers 502. The panel refuses to write
+a socket-admin bootstrap into a container that does not mount the directory, but it cannot fix the
+container for you.
+
+Recreating or reconfiguring the gateway is a platform-wide change: after it applies, fetch a tenant
+API (`/auth/v1/health` or a REST query) before calling it done, and roll back on failure.
 
 `--user 0:0` and the port range are both load-bearing: the config files are `0600 root` and
 the range has to cover `MAX_TENANTS` (20) rather than the current count.

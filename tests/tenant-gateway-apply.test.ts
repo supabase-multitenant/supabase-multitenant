@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   GATEWAY_CONTAINER,
+  adminMountReady,
   clusterNames,
   gatewayBootstrapConfig,
   gatewayConnectCommand,
@@ -92,5 +93,21 @@ describe('gateway config ordering', () => {
   it('reads the listener names a document asks envoy to run', () => {
     const names = listenerNames(`resources:\n${listener('supabase-one')}\n${listener('supabase-two')}\n`)
     expect(names).toEqual(['supabase-one', 'supabase-two'])
+  })
+})
+
+describe('admin mount pre-flight (#165)', () => {
+  it('accepts a gateway that mounts the admin directory', () => {
+    const mounts = JSON.stringify([
+      { Source: '/data/shared/gateway/envoy', Destination: '/etc/envoy' },
+      { Source: '/data/shared/gateway/admin', Destination: '/run/envoy-admin' },
+    ])
+    expect(adminMountReady(mounts)).toBe(true)
+  })
+
+  it('refuses a gateway without it, so the socket bootstrap can never take the plane down', () => {
+    expect(adminMountReady(JSON.stringify([{ Destination: '/etc/envoy' }]))).toBe(false)
+    expect(adminMountReady('')).toBe(false)
+    expect(adminMountReady('not json')).toBe(false)
   })
 })
