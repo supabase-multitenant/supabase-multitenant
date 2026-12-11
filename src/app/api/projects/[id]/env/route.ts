@@ -56,7 +56,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       )
     }
 
-    const result = await updateProjectEnvVars(id, envVars)
+    // The editor sends the full set it loaded, so a missing key is a deliberate removal.
+    const result = await updateProjectEnvVars(id, envVars, { removeMissing: true })
 
     if (!result.success) {
       return NextResponse.json(

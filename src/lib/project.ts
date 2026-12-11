@@ -5,7 +5,7 @@ import { promisify } from 'util'
 import { prisma } from './db'
 import { writeSecretFile } from './secret-file'
 import { storageEnvVars } from './storage-env'
-import { planEnvUpdate } from './env-update'
+import { planEnvWrite } from './env-update'
 import { platformSmtpEnv, smtpMigration } from './platform-smtp'
 import { mergeEnvFile } from './env-file'
 import { removeProjectTraefikConfig } from './traefik'
@@ -411,7 +411,19 @@ export async function createProject(
   }
 }
 
-export async function updateProjectEnvVars(projectId: string, envVars: Record<string, string>) {
+/**
+ * Write environment variables for a project.
+ *
+ * A caller that sends a partial set (key rotation, a migration) gets a merge: those keys are
+ * updated and nothing else changes. Only a full-set editor save passes `removeMissing`, which
+ * deletes database keys the body left out. Without this distinction a three-key rotation removed
+ * the other fifty-nine variables, including the database host (#153 follow-up).
+ */
+export async function updateProjectEnvVars(
+  projectId: string,
+  envVars: Record<string, string>,
+  options: { removeMissing?: boolean } = {}
+) {
   try {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -421,12 +433,12 @@ export async function updateProjectEnvVars(projectId: string, envVars: Record<st
       throw new Error('Project not found')
     }
 
-    // The keys the editor loaded; anything it dropped from the body is an explicit removal.
-    const before = await prisma.projectEnvVar.findMany({
-      where: { projectId },
-      select: { key: true },
-    })
-    const plan = planEnvUpdate(before.map((row) => row.key), envVars)
+    // Only a full-set editor save may remove: anything it dropped from the body is an explicit
+    // removal. A partial writer (rotation) never removes keys it did not mention.
+    const before = options.removeMissing
+      ? await prisma.projectEnvVar.findMany({ where: { projectId }, select: { key: true } })
+      : []
+    const plan = planEnvWrite(before.map((row) => row.key), envVars, options.removeMissing)
 
     if (plan.removals.length > 0) {
       await prisma.projectEnvVar.deleteMany({

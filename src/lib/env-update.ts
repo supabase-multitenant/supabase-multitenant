@@ -27,3 +27,17 @@ export function planEnvUpdate(
   for (const key of removals) fileEntries[key] = null
   return { upserts: body, removals, fileEntries }
 }
+
+/**
+ * The write plan for one save. Partial writers (key rotation, migrations) always merge; only the
+ * full-set editor passes `removeMissing`. This is the distinction whose absence deleted fifty-nine
+ * variables during a three-key rotation (#153 follow-up).
+ */
+export function planEnvWrite(
+  existingDbKeys: string[],
+  body: Record<string, string>,
+  removeMissing = false
+): EnvUpdatePlan {
+  if (!removeMissing) return { upserts: body, removals: [], fileEntries: { ...body } }
+  return planEnvUpdate(existingDbKeys, body)
+}

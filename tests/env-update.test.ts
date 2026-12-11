@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { planEnvUpdate } from '@/lib/env-update'
+import { planEnvUpdate, planEnvWrite } from '@/lib/env-update'
 
 /**
  * #163 follow-up: the env editor sends only the keys it loaded from the database. A project's
@@ -29,5 +29,19 @@ describe('planEnvUpdate', () => {
 
     expect(plan.removals).toEqual([])
     expect(plan.fileEntries).toEqual({ SMTP_HOST: '' })
+  })
+})
+
+describe('planEnvWrite', () => {
+  it('a partial writer merges: the keys it did not send are not removals', () => {
+    const plan = planEnvWrite(['POSTGRES_HOST', 'POSTGRES_PASSWORD'], { JWT_SECRET: 'new' })
+    expect(plan.removals).toEqual([])
+    expect(plan.fileEntries).toEqual({ JWT_SECRET: 'new' })
+  })
+
+  it('a full-set editor save removes the keys it left out', () => {
+    const plan = planEnvWrite(['POSTGRES_HOST', 'OLD'], { POSTGRES_HOST: 'db' }, true)
+    expect(plan.removals).toEqual(['OLD'])
+    expect(plan.fileEntries).toEqual({ POSTGRES_HOST: 'db', OLD: null })
   })
 })
