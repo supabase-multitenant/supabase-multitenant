@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supabase Multitenant roadmap</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --bg: #f2eee3; --fg: #2c3436; --card: oklch(0.997 0.002 230);
+    --muted: oklch(0.955 0.008 230); --muted-fg: oklch(0.47 0.02 240); --border: oklch(0.89 0.01 230);
+    --accent: #e9f3dc; --accent-fg: #4d7420; --ring: #77b135;
+    --live: oklch(0.55 0.14 160); --live-bg: oklch(0.95 0.05 160);
+    --part: oklch(0.55 0.13 215); --part-bg: oklch(0.94 0.05 210);
+    --wait: oklch(0.58 0.15 70); --wait-bg: oklch(0.95 0.06 85);
+    --block: oklch(0.58 0.2 27); --block-bg: oklch(0.95 0.04 27);
+    --draft: oklch(0.5 0.02 240); --draft-bg: oklch(0.94 0.006 240);
+    --super: oklch(0.6 0.01 240); --super-bg: oklch(0.96 0.003 240);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181f; --fg: #e3e2dd; --card: oklch(0.195 0.015 240);
+      --muted: oklch(0.24 0.017 238); --muted-fg: oklch(0.68 0.018 230); --border: oklch(1 0 0 / 11%);
+      --accent: #2a3a1c; --accent-fg: #a8dd6a; --ring: #85cc33;
+      --live: oklch(0.78 0.14 160); --live-bg: oklch(0.3 0.06 160);
+      --part: oklch(0.78 0.12 210); --part-bg: oklch(0.3 0.06 215);
+      --wait: oklch(0.82 0.14 80); --wait-bg: oklch(0.32 0.06 75);
+      --block: oklch(0.75 0.17 25); --block-bg: oklch(0.32 0.07 25);
+      --draft: oklch(0.72 0.02 240); --draft-bg: oklch(0.26 0.015 240);
+      --super: oklch(0.6 0.01 240); --super-bg: oklch(0.22 0.01 240);
+    }
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { background: linear-gradient(90deg,#77b135,#ef7c52); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 36px 0 8px; }
+  .sub { color: var(--muted-fg); margin: 0 0 20px; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 16px 0 8px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .stat b { display: block; font-size: 24px; }
+  .stat span { color: var(--muted-fg); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  svg text { fill: currentColor; font-family: inherit; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .s-live { color: var(--live); background: var(--live-bg); }
+  .s-part { color: var(--part); background: var(--part-bg); }
+  .s-wait { color: var(--wait); background: var(--wait-bg); }
+  .s-block { color: var(--block); background: var(--block-bg); }
+  .s-draft { color: var(--draft); background: var(--draft-bg); }
+  .s-super { color: var(--super); background: var(--super-bg); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+  .filters input, .filters select { font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); min-width: 0; }
+  .filters input { flex: 1 1 220px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: break-word; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-fg); background: var(--muted); }
+  tr.spec td { background: var(--muted); font-weight: 600; }
+  tr.spec td .id { font-family: ui-monospace, monospace; color: var(--accent-fg); margin-right: 6px; }
+  td.note { color: var(--muted-fg); font-size: 13px; }
+  .us { font-family: ui-monospace, monospace; font-size: 12px; color: var(--accent-fg); margin-right: 6px; }
+  .prio { font-size: 11px; font-weight: 700; color: var(--muted-fg); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-right: 6px; }
+  .table-scroll { overflow-x: auto; }
+  .mm-scroll { overflow-x: auto; }
+  .mm { color: var(--fg); }
+  .mm .node rect { fill: var(--card); stroke: var(--border); }
+  .mm .node:hover rect { stroke: var(--ring); }
+  .mm .node.onpath rect { stroke-width: 2.4; stroke: var(--ring); }
+  .mm .edge { stroke: var(--border); fill: none; stroke-width: 1.5; }
+  .mm .path { stroke: var(--ring); fill: none; stroke-width: 1.6; stroke-dasharray: 6 6; opacity: 0.55; }
+  .mm .area rect { fill: var(--accent); stroke: var(--ring); }
+  .mm .area text { fill: var(--accent-fg); font-weight: 700; }
+  .mm .root circle { fill: #77b135; }
+  .mm .root text { fill: var(--bg); font-weight: 800; }
+  .mm .badge { fill: var(--ring); }
+  .mm .badge-text { fill: var(--bg); font-size: 9px; font-weight: 800; }
+  .dot-live { fill: var(--live); } .dot-part { fill: var(--part); } .dot-wait { fill: var(--wait); }
+  .dot-block { fill: var(--block); } .dot-draft { fill: var(--draft); } .dot-super { fill: var(--super); }
+  .hint { font-size: 13px; color: var(--muted-fg); }
+  .waiting { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 8px 0 4px; }
+  .waiting .card b { display: block; margin-bottom: 4px; }
+  .waiting .card p { margin: 0; color: var(--muted-fg); font-size: 13px; }
+  .waiting .card .ref { font-family: ui-monospace, monospace; font-size: 12px; color: var(--accent-fg); }
+  .order { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .order li { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+  .order li b { color: var(--accent-fg); margin-right: 4px; }
+  a { color: var(--accent-fg); }
+  @media (max-width: 640px) {
+    h1 { font-size: 23px; }
+    .mm-scroll svg { min-width: 1000px; }
+    /* Table becomes a stack of cards: title, then status, then the note at full width. */
+    table, thead, tbody, tr, td { display: block; width: 100%; }
+    thead { display: none; }
+    tr { border-bottom: 1px solid var(--border); padding: 10px 12px; }
+    tr:last-child { border-bottom: 0; }
+    tr.spec { background: var(--muted); }
+    tr.spec td { background: transparent; }
+    td { border: 0; padding: 2px 0; }
+    td.note { margin-top: 2px; }
+    th.hide-sm, td.hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">Supabase Multitenant roadmap</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="summary" id="summary"></div>
+  <div class="legend" id="legend"></div>
+
+  <h2>Waiting on the owner</h2>
+  <div class="waiting" id="waiting"></div>
+
+  <h2>Order of work</h2>
+  <p class="hint">The path from <code>specs/000-wayfinding/map.md</code>. Numbered nodes in the mind map follow this order.</p>
+  <ol class="order" id="order"></ol>
+
+  <h2>Mind map</h2>
+  <p class="hint">Centre: the product. Ring: the eight areas. Outer: one node per spec, coloured by status. Hover for the title; click to jump to its row.</p>
+  <div class="card mm-scroll"><svg id="mindmap" class="mm" viewBox="0 0 1200 900" width="100%" role="img" aria-label="Mind map of Supabase Multitenant specs by area and status"></svg></div>
+
+  <h2>Every spec and user story</h2>
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search specs and stories...">
+    <select id="fArea"><option value="">All areas</option></select>
+    <select id="fStatus"><option value="">All statuses</option></select>
+  </div>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th style="width:38%">Spec / story</th><th style="width:16%">Status</th><th class="hide-sm" style="width:14%">Area</th><th>Note</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  </div>
+</div>
+
+<script id="roadmap-data" type="application/json">
+{
+ "product": "Supabase Multitenant",
+ "subtitle": "every milestone spec, its user stories, and what is actually built",
+ "areas": [
+  "Foundations & decisions",
+  "Auth & users",
+  "Panel UX & admin",
+  "Platform plane",
+  "Cloud parity",
+  "Migration",
+  "Quality & release",
+  "Ideas"
+ ],
+ "statuses": {
+  "live": "Live",
+  "part": "Built, issue open",
+  "wait": "Waits on the owner",
+  "block": "Blocked by a bug",
+  "draft": "Not started",
+  "super": "Parked"
+ },
+ "specs": [
+  {
+   "id": "001",
+   "dir": "001-tech-debt-and-platform-bugs",
+   "title": "Technical Debt, Platform Bugs & Stability",
+   "area": 6,
+   "status": "part",
+   "note": "Standing ledger. Gateway fault isolation and the public-grant restore fix are live; #163 and #161 are open.",
+   "open": 8,
+   "closed": 3,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "The control plane tells the truth about every project",
+     "prio": "P1",
+     "status": "draft",
+     "note": "Nothing built: the 4 ghost rows remain and there is no reconciler (#161)."
+    },
+    {
+     "n": "US2",
+     "name": "Storage uploads work on every project with storage enabled",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#163 open: every storage upload fails; root cause unknown."
+    },
+    {
+     "n": "US3",
+     "name": "Deploys never fail silently and never look like outages",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#106 silent webhook 200, #108 panel 503 window after redeploy."
+    },
+    {
+     "n": "US4",
+     "name": "Schema changes ship without risking the control-plane database",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#75 crash-loop history, #78 Prisma Migrate; still db push."
+    },
+    {
+     "n": "US5",
+     "name": "Stay on a supported framework line",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#74 Next.js 15 to 16; Dependabot PRs waiting."
+    },
+    {
+     "n": "US6",
+     "name": "Cyclically maintain the ledger (ongoing)",
+     "prio": "",
+     "status": "part",
+     "note": "Ongoing: #77, #104, #105 closed and recorded in the spec."
+    }
+   ]
+  },
+  {
+   "id": "002",
+   "dir": "002-foundations-and-decisions",
+   "title": "Foundations & Decisions",
+   "area": 0,
+   "status": "part",
+   "note": "ADR-0001 and ADR-0003 accepted; ADR-0002 still Proposed.",
+   "open": 4,
+   "closed": 0,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "Architecture decisions are written before they are built",
+     "prio": "P1",
+     "status": "wait",
+     "note": "ADR-0002 is Proposed (#69). ADR-0001 and ADR-0003 are Accepted."
+    },
+    {
+     "n": "US2",
+     "name": "The auth stack is proven before migrating",
+     "prio": "P1",
+     "status": "part",
+     "note": "#21 open on GitHub; the spike landed and Auth.js is in production."
+    },
+    {
+     "n": "US3",
+     "name": "Repo conventions are explicit",
+     "prio": "P2",
+     "status": "part",
+     "note": "#70 open; PR template, CHANGELOG and labels are in the repo."
+    }
+   ]
+  },
+  {
+   "id": "003",
+   "dir": "003-authjs-integration",
+   "title": "Auth.js v5 Integration",
+   "area": 1,
+   "status": "part",
+   "note": "Auth.js v5 is in production. validateSession is a thin shim now; #31/#32 still open.",
+   "open": 12,
+   "closed": 0,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "The existing admin signs in unchanged after the migration",
+     "prio": "P1",
+     "status": "part",
+     "note": "#25 and #29 built: bcrypt credentials kept, admin migrated."
+    },
+    {
+     "n": "US2",
+     "name": "One auth path for every route and page",
+     "prio": "P1",
+     "status": "part",
+     "note": "Routes migrated; #31 (validateSession shim) and #32 (tests) open."
+    },
+    {
+     "n": "US3",
+     "name": "Social sign-in for the panel",
+     "prio": "P2",
+     "status": "part",
+     "note": "#26 built. #110 code complete and deployed, needs Google credentials."
+    },
+    {
+     "n": "US4",
+     "name": "One login covers the panel and every project's Studio",
+     "prio": "P2",
+     "status": "part",
+     "note": "#27 built: httpOnly cookie plus a configurable parent domain."
+    }
+   ]
+  },
+  {
+   "id": "004",
+   "dir": "004-users-roles-rbac",
+   "title": "Users, Roles & RBAC",
+   "area": 1,
+   "status": "part",
+   "note": "7 of 9 issues closed. Invitations lack email delivery; sessions cannot be revoked.",
+   "open": 2,
+   "closed": 7,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "Every mutating route enforces the caller's organization role  — done",
+     "prio": "P1",
+     "status": "live",
+     "note": "#33, #34, #35, #40 closed; the RBAC matrix test passes."
+    },
+    {
+     "n": "US2",
+     "name": "Owners manage their team  — done",
+     "prio": "P1",
+     "status": "live",
+     "note": "#36, #37, #39 closed; team page and audit rows exist."
+    },
+    {
+     "n": "US3",
+     "name": "An invited teammate joins without anyone copying links by hand",
+     "prio": "P1",
+     "status": "part",
+     "note": "#38: invitations built; delivery is copy-the-link until #155."
+    },
+    {
+     "n": "US4",
+     "name": "Signing out everywhere actually signs out everywhere",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#76: no sessionVersion in the schema yet."
+    }
+   ]
+  },
+  {
+   "id": "005",
+   "dir": "005-system-db-and-registry",
+   "title": "System DB & Registry",
+   "area": 0,
+   "status": "wait",
+   "note": "Every story waits on the ADR-0002 sign-off (#69): A or A-then-C.",
+   "open": 7,
+   "closed": 0,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "One authoritative registry of every managed database",
+     "prio": "P1",
+     "status": "wait",
+     "note": "#41, #45: no registry table; blocked on ADR-0002."
+    },
+    {
+     "n": "US2",
+     "name": "The system DB bootstraps itself, idempotently",
+     "prio": "P2",
+     "status": "wait",
+     "note": "#42, #43: bootstrap design depends on the ADR."
+    },
+    {
+     "n": "US3",
+     "name": "The control plane reads the registry",
+     "prio": "P2",
+     "status": "wait",
+     "note": "#44, #46: A or A-then-C decides where the panel reads from."
+    },
+    {
+     "n": "US4",
+     "name": "Bootstrap and sync are tested",
+     "prio": "P2",
+     "status": "wait",
+     "note": "#47: tests follow the chosen design."
+    }
+   ]
+  },
+  {
+   "id": "006",
+   "dir": "006-supabase-like-ux",
+   "title": "Supabase-like UX",
+   "area": 2,
+   "status": "part",
+   "note": "Organizations, org pages, project page, landing and login are built; 22 issues still open.",
+   "open": 22,
+   "closed": 1,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "Organizations own projects  — built",
+     "prio": "P1",
+     "status": "part",
+     "note": "#48, #83, #84 built, issues open."
+    },
+    {
+     "n": "US2",
+     "name": "Organization pages look and work like Supabase's  — built, needs parity check",
+     "prio": "P1",
+     "status": "part",
+     "note": "Built; the visual parity checklist (#58) is still owed."
+    },
+    {
+     "n": "US3",
+     "name": "Creating a project from the dialog provisions a real project",
+     "prio": "P1",
+     "status": "part",
+     "note": "#53, #87 built; #117 region fix sits in open PR #162."
+    },
+    {
+     "n": "US4",
+     "name": "A project page shows real status and how to connect  — partly built",
+     "prio": "P1",
+     "status": "part",
+     "note": "#54 built, #88 closed; live metrics are still thin."
+    },
+    {
+     "n": "US5",
+     "name": "Project settings pages",
+     "prio": "P2",
+     "status": "part",
+     "note": "Auth providers, logs, usage, backups and AI settings exist; #55 open."
+    },
+    {
+     "n": "US6",
+     "name": "Global chrome: header, search, theme, landing, login",
+     "prio": "P3",
+     "status": "part",
+     "note": "#56, #57, #79-#82 built, issues open."
+    }
+   ]
+  },
+  {
+   "id": "007",
+   "dir": "007-admin-overview-and-settings",
+   "title": "Admin Overview & Settings",
+   "area": 2,
+   "status": "part",
+   "note": "/admin exists for system admins. No disable-user UI, no new-project defaults.",
+   "open": 3,
+   "closed": 0,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "The operator sees the whole platform on one page",
+     "prio": "P1",
+     "status": "part",
+     "note": "/admin lists accounts, orgs and projects; #59 open (no live health)."
+    },
+    {
+     "n": "US2",
+     "name": "The operator disables an account",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#61: no disable-user UI yet."
+    },
+    {
+     "n": "US3",
+     "name": "Platform settings and defaults for new projects",
+     "prio": "P2",
+     "status": "part",
+     "note": "#60: panel domain setting exists; new-project defaults do not."
+    }
+   ]
+  },
+  {
+   "id": "008",
+   "dir": "008-hardening-docs-and-release",
+   "title": "Hardening, Docs & Release",
+   "area": 6,
+   "status": "part",
+   "note": "#113 shipped and verified on prod. Security review, release and docs are open.",
+   "open": 7,
+   "closed": 1,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "Tenant secrets can't be read by other local users or containers",
+     "prio": "P1",
+     "status": "live",
+     "note": "#113 closed. Repair tightened 15/15 files; rerun tightened 0."
+    },
+    {
+     "n": "US2",
+     "name": "A security review is done, and its high-severity findings are fixed before release",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#62: the security review has not been run."
+    },
+    {
+     "n": "US3",
+     "name": "The full user path is tested end to end",
+     "prio": "P1",
+     "status": "part",
+     "note": "scripts/e2e-platform.py has 41 platform steps; browser path #72 open."
+    },
+    {
+     "n": "US4",
+     "name": "A fresh one-click install works without hand edits",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#73, #114, #115 open."
+    },
+    {
+     "n": "US5",
+     "name": "Docs match the system",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#71, #116 open."
+    }
+   ]
+  },
+  {
+   "id": "009",
+   "dir": "009-cloud-to-self-hosted-migration",
+   "title": "Cloud to Self-Hosted Migration & App Hosting",
+   "area": 5,
+   "status": "wait",
+   "note": "Mechanics proven on synthetic data only. The real move needs the owner's go-ahead.",
+   "open": 14,
+   "closed": 1,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "A cloud project's data, roles and end users arrive intact",
+     "prio": "P1",
+     "status": "part",
+     "note": "#90-#92 mechanics proven on synthetic data; #101 closed."
+    },
+    {
+     "n": "US2",
+     "name": "Files, functions and realtime keep working after the move",
+     "prio": "P1",
+     "status": "block",
+     "note": "#163 blocks storage verification; #93, #94, #96 open."
+    },
+    {
+     "n": "US3",
+     "name": "The migration proves itself or fails loudly",
+     "prio": "P1",
+     "status": "draft",
+     "note": "Only scripts/migration-dry-run.py as a first cut; the #97 harness is not built."
+    },
+    {
+     "n": "US4",
+     "name": "Cutover can be executed at a chosen hour, and undone",
+     "prio": "P1",
+     "status": "wait",
+     "note": "The real move needs the owner's go-ahead (#98-#100)."
+    },
+    {
+     "n": "US5",
+     "name": "Durability and version drift are owned",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#107 WAL archiving, #102 image pinning open."
+    },
+    {
+     "n": "US6",
+     "name": "Standing up a new app takes ten minutes",
+     "prio": "P3",
+     "status": "draft",
+     "note": "#103 open."
+    }
+   ]
+  },
+  {
+   "id": "010",
+   "dir": "010-shared-infrastructure-plane",
+   "title": "Shared Infrastructure Plane (ADR-0003)",
+   "area": 3,
+   "status": "part",
+   "note": "Phase 0 closed, phase 1 in production, phase 4 mostly built. Phases 2, 3, 5, 6 open.",
+   "open": 9,
+   "closed": 1,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "A new project costs a database, not a whole stack",
+     "prio": "P1",
+     "status": "part",
+     "note": "#118, #123 open; #119 closed (boundary invariant)."
+    },
+    {
+     "n": "US2",
+     "name": "One gateway routes every tenant, and one bad tenant can't take it down  — in production",
+     "prio": "P1",
+     "status": "part",
+     "note": "In production; per-tenant fault isolation shipped in 0daee48. #120 open."
+    },
+    {
+     "n": "US3",
+     "name": "One pooler and one imgproxy for the platform",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#121 open: pooler and imgproxy still per project."
+    },
+    {
+     "n": "US4",
+     "name": "Shared components fail safely and isolation is continuously tested",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#125 open: no isolation suite yet."
+    },
+    {
+     "n": "US5",
+     "name": "One Studio for all projects",
+     "prio": "P3",
+     "status": "draft",
+     "note": "#122 open, deliberately last."
+    },
+    {
+     "n": "US6",
+     "name": "Pause, resume, export, import  — built",
+     "prio": "P2",
+     "status": "part",
+     "note": "#126 pause/resume and #127 export/import built, issues open."
+    },
+    {
+     "n": "US7",
+     "name": "Migrate the four legacy projects",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#124 open: the four legacy projects still run the old layout."
+    }
+   ]
+  },
+  {
+   "id": "011",
+   "dir": "011-supabase-cloud-parity",
+   "title": "Supabase Cloud Parity (P0–P3 gap inventory)",
+   "area": 4,
+   "status": "part",
+   "note": "P0s closed. #146, #147, #150, #151, #154 are built but open; #148 only works at creation.",
+   "open": 14,
+   "closed": 3,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "A new project works on first boot  — done",
+     "prio": "P0",
+     "status": "live",
+     "note": "#145 and #160 closed."
+    },
+    {
+     "n": "US2",
+     "name": "End users sign in with Google, GitHub and others, per project",
+     "prio": "P0",
+     "status": "part",
+     "note": "#146 built; closing needs one live provider round trip."
+    },
+    {
+     "n": "US3",
+     "name": "Auth emails are actually delivered",
+     "prio": "P1",
+     "status": "part",
+     "note": "#147 built; #155 open; #109 closed."
+    },
+    {
+     "n": "US4",
+     "name": "Services are opted into per project, with live status",
+     "prio": "P1",
+     "status": "part",
+     "note": "#148: creation-time opt-in works; existing projects cannot gain a service."
+    },
+    {
+     "n": "US5",
+     "name": "Backups: scheduled, visible, downloadable, restorable  — built, needs closing",
+     "prio": "P1",
+     "status": "part",
+     "note": "#150 built; #160 closed."
+    },
+    {
+     "n": "US6",
+     "name": "Debug and observe without SSH  — built, needs closing",
+     "prio": "P1",
+     "status": "part",
+     "note": "#151 and #154 built, issues open."
+    },
+    {
+     "n": "US7",
+     "name": "Edge functions from the panel",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#149 open."
+    },
+    {
+     "n": "US8",
+     "name": "Custom domain with TLS",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#152 open."
+    },
+    {
+     "n": "US9",
+     "name": "Rotate API keys safely",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#153 open."
+    },
+    {
+     "n": "US10",
+     "name": "Storage from the project page",
+     "prio": "P2",
+     "status": "block",
+     "note": "#156 open; every upload fails with #163."
+    },
+    {
+     "n": "US11",
+     "name": "Database settings, branching, audit surface",
+     "prio": "P3",
+     "status": "draft",
+     "note": "#157, #158, #159 open."
+    }
+   ]
+  },
+  {
+   "id": "012",
+   "dir": "012-tenancy-security-hardening",
+   "title": "Tenancy & Security Hardening",
+   "area": 1,
+   "status": "draft",
+   "note": "Nothing started. The system admin area exists; it has no second factor yet.",
+   "open": 11,
+   "closed": 0,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "A forgotten permission check can't leak another tenant's rows",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#133, #141 open."
+    },
+    {
+     "n": "US2",
+     "name": "Sensitive operations require a second factor",
+     "prio": "P1",
+     "status": "draft",
+     "note": "#135, #139 open."
+    },
+    {
+     "n": "US3",
+     "name": "Purpose-bound one-time codes",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#136 open."
+    },
+    {
+     "n": "US4",
+     "name": "Invitations can be renewed and revoked, and are delivered by email",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#137, #138 open."
+    },
+    {
+     "n": "US5",
+     "name": "Custom roles have a position in the hierarchy",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#134 open."
+    },
+    {
+     "n": "US6",
+     "name": "Operators read the audit trail",
+     "prio": "P2",
+     "status": "draft",
+     "note": "#142 open."
+    },
+    {
+     "n": "US7",
+     "name": "Plans mean something",
+     "prio": "P3",
+     "status": "draft",
+     "note": "#140 open."
+    },
+    {
+     "n": "US8",
+     "name": "One account concept for personal and team use",
+     "prio": "P3",
+     "status": "draft",
+     "note": "#143 open, deferred."
+    }
+   ]
+  },
+  {
+   "id": "013",
+   "dir": "013-ideas-backlog",
+   "title": "Ideas Backlog",
+   "area": 7,
+   "status": "super",
+   "note": "Parked ideas. #144 phase 1 (bring your own AI key) is built.",
+   "open": 5,
+   "closed": 0,
+   "stories": [
+    {
+     "n": "US1",
+     "name": "Bring your own AI provider key  — phase 1 built",
+     "prio": "P2",
+     "status": "part",
+     "note": "#144 phase 1 built (0d15fd3); phase 2 open."
+    },
+    {
+     "n": "US2",
+     "name": "Deploy schema from a GitHub repo per project",
+     "prio": "P3",
+     "status": "super",
+     "note": "#63 parked."
+    },
+    {
+     "n": "US3",
+     "name": "Usage and plan metrics",
+     "prio": "P3",
+     "status": "super",
+     "note": "#64 parked; #154 measures usage, #140 would add limits."
+    },
+    {
+     "n": "US4",
+     "name": "SSO per organization",
+     "prio": "P3",
+     "status": "super",
+     "note": "#65 parked and deferred."
+    },
+    {
+     "n": "US5",
+     "name": "Find orphaned Docker resources",
+     "prio": "P3",
+     "status": "super",
+     "note": "#67 parked."
+    }
+   ]
+  }
+ ],
+ "waiting": [
+  {
+   "title": "ADR-0002 sign-off",
+   "detail": "Accept A (the panel database is the system DB) or A then C (mirror a registry). Spec 005 cannot be planned until this is decided.",
+   "ref": "#69",
+   "spec": "005-system-db-and-registry"
+  },
+  {
+   "title": "The real All0e migration",
+   "detail": "The trial move proved password hashes, RLS, definer functions and checksums on synthetic data. Moving real users needs the owner's explicit go-ahead.",
+   "ref": "spec 009",
+   "spec": "009-cloud-to-self-hosted-migration"
+  },
+  {
+   "title": "Close the built-but-open issues",
+   "detail": "33 issues are built and deployed but still open on GitHub. Closing them is a decision for the owner after review; ISSUES.md lists them.",
+   "ref": "ISSUES.md",
+   "spec": "000-wayfinding"
+  }
+ ],
+ "order": [
+  {
+   "id": "011",
+   "step": 1,
+   "detail": "P1 parity: OAuth round trip, auth mail, service opt-in, backups"
+  },
+  {
+   "id": "009",
+   "step": 2,
+   "detail": "Migration: harness, runbook, then All0e when the owner says go"
+  },
+  {
+   "id": "010",
+   "step": 3,
+   "detail": "Shared plane: phases 2, 3, 5, 6"
+  },
+  {
+   "id": "001",
+   "step": 4,
+   "detail": "Ledger: #161 ghost rows, #163 storage upload"
+  },
+  {
+   "id": "002",
+   "step": 5,
+   "detail": "Converge milestones 1-6 and close what is built"
+  },
+  {
+   "id": "003",
+   "step": 6,
+   "detail": "Converge the Auth.js issues"
+  },
+  {
+   "id": "004",
+   "step": 7,
+   "detail": "Converge RBAC; finish invitation mail and revocation"
+  },
+  {
+   "id": "005",
+   "step": 8,
+   "detail": "System DB, once ADR-0002 is signed"
+  },
+  {
+   "id": "006",
+   "step": 9,
+   "detail": "Panel UX parity checklist"
+  },
+  {
+   "id": "007",
+   "step": 10,
+   "detail": "Admin: disable users, new-project defaults"
+  }
+ ],
+ "generatedFrom": "specs/*/spec.md, specs/ISSUES.md and specs/issue-map.json",
+ "issues": 135
+}
+</script>
+
+<script>
+const DATA = JSON.parse(document.getElementById('roadmap-data').textContent);
+const STATUS = DATA.statuses;
+const AREAS = DATA.areas;
+const SPECS = DATA.specs;
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const chip = (s) => `<span class="chip s-${s}">${esc(STATUS[s] || s)}</span>`;
+
+document.title = DATA.product + ' roadmap';
+$('#title').textContent = DATA.product + ' roadmap';
+$('#sub').textContent = DATA.subtitle + ' (' + DATA.specs.length + ' specs, ' + DATA.issues + ' GitHub issues), generated from ' + DATA.generatedFrom + '.';
+
+// Summary counts every story, since stories are the unit of work.
+const counts = {}; let total = 0;
+for (const sp of SPECS) {
+  const items = sp.stories.length ? sp.stories.map(s => s.status) : [sp.status];
+  for (const s of items) { counts[s] = (counts[s] || 0) + 1; total++; }
+}
+$('#summary').innerHTML = `<div class="stat"><b>${SPECS.length}</b><span>specs</span></div><div class="stat"><b>${total}</b><span>stories tracked</span></div>` +
+  Object.keys(STATUS).map(k => `<div class="stat"><b>${counts[k] || 0}</b><span>${esc(STATUS[k])}</span></div>`).join('');
+$('#legend').innerHTML = Object.keys(STATUS).map(chip).join('');
+
+$('#waiting').innerHTML = DATA.waiting.map(w => {
+  const ref = w.ref.startsWith('#')
+    ? `<a href="https://github.com/supabase-multitenant/supabase-multitenant/issues/${w.ref.slice(1)}">${esc(w.ref)}</a>`
+    : `<span class="ref">${esc(w.ref)}</span>`;
+  return `<div class="card"><b>${esc(w.title)}</b><p>${esc(w.detail)}</p><p style="margin-top:6px">${ref}</p></div>`;
+}).join('');
+
+$('#order').innerHTML = DATA.order.map(o => `<li><b>${o.step}</b>${esc(o.id)} ${esc(o.detail)}</li>`).join('');
+
+// Mind map: root -> areas -> specs, plus the order-of-work path.
+(function () {
+  const svg = $('#mindmap'), NS = 'http://www.w3.org/2000/svg';
+  const cx = 600, cy = 450, rA = 190, rS = 350;
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+  const stepOf = {};
+  DATA.order.forEach(o => { stepOf[o.id] = o.step; });
+  const byArea = AREAS.map((_, i) => SPECS.filter(s => s.area === i));
+  const nodes = {};
+  const edges = el('g', {});
+  const pathLayer = el('g', {});
+  AREAS.forEach((name, i) => {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / AREAS.length;
+    const ax = cx + rA * Math.cos(a), ay = cy + rA * Math.sin(a);
+    el('line', { x1: cx, y1: cy, x2: ax, y2: ay, class: 'edge' }, edges);
+    const specs = byArea[i], spread = 2 * Math.PI / AREAS.length * 0.9;
+    specs.forEach((sp, j) => {
+      const b = a - spread / 2 + spread * (j + 0.5) / Math.max(specs.length, 1);
+      const r = rS + (j % 2) * 48;
+      const sx = cx + r * Math.cos(b), sy = cy + r * Math.sin(b);
+      nodes[sp.id] = [sx, sy];
+      el('line', { x1: ax, y1: ay, x2: sx, y2: sy, class: 'edge' }, edges);
+      const g = el('g', { class: 'node' + (stepOf[sp.id] ? ' onpath' : ''), id: 'mm-' + sp.id, transform: `translate(${sx},${sy})`, style: 'cursor:pointer' });
+      el('title', {}, g).textContent = `${sp.id} ${sp.title} - ${STATUS[sp.status]} - ${sp.open} open / ${sp.closed} closed`;
+      el('rect', { x: -30, y: -14, width: 60, height: 28, rx: 14 }, g);
+      el('circle', { cx: -17, cy: 0, r: 5, class: 'dot-' + sp.status }, g);
+      const t = el('text', { x: 7, y: 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600 }, g); t.textContent = sp.id;
+      if (stepOf[sp.id]) {
+        el('circle', { cx: 26, cy: -16, r: 8, class: 'badge' }, g);
+        const bt = el('text', { x: 26, y: -13, 'text-anchor': 'middle', class: 'badge-text' }, g); bt.textContent = stepOf[sp.id];
+      }
+      g.addEventListener('click', () => { const row = document.getElementById('row-' + sp.id); if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.animate([{ outline: '2px solid var(--ring)' }, { outline: '2px solid transparent' }], { duration: 1600 }); } });
+    });
+    const g = el('g', { class: 'area', id: 'area-' + i });
+    el('title', {}, g).textContent = name;
+    const w = Math.max(118, name.length * 7.2);
+    el('rect', { x: ax - w / 2, y: ay - 16, width: w, height: 32, rx: 16 }, g);
+    const t = el('text', { x: ax, y: ay + 5, 'text-anchor': 'middle', 'font-size': 12.5 }, g); t.textContent = name;
+  });
+  // The path: consecutive order-of-work nodes joined, behind the nodes.
+  const ordered = DATA.order.map(o => nodes[o.id]).filter(Boolean);
+  if (ordered.length > 1) {
+    el('polyline', { class: 'path', points: ordered.map(p => p.join(',')).join(' ') }, pathLayer);
+  }
+  const root = el('g', { class: 'root', id: 'mm-root' });
+  el('circle', { cx, cy, r: 64 }, root);
+  const t1 = el('text', { x: cx, y: cy - 2, 'text-anchor': 'middle', 'font-size': 15 }, root); t1.textContent = 'Supabase';
+  const t2 = el('text', { x: cx, y: cy + 16, 'text-anchor': 'middle', 'font-size': 13 }, root); t2.textContent = 'Multitenant';
+  const t3 = el('text', { x: cx, y: cy + 34, 'text-anchor': 'middle', 'font-size': 10 }, root); t3.textContent = SPECS.length + ' specs';
+})();
+
+// Table
+AREAS.forEach((a, i) => $('#fArea').insertAdjacentHTML('beforeend', `<option value="${i}">${esc(a)}</option>`));
+Object.keys(STATUS).forEach(k => $('#fStatus').insertAdjacentHTML('beforeend', `<option value="${k}">${esc(STATUS[k])}</option>`));
+function render() {
+  const q = $('#q').value.toLowerCase(), fa = $('#fArea').value, fs = $('#fStatus').value;
+  let html = '';
+  for (const sp of SPECS) {
+    if (fa !== '' && String(sp.area) !== fa) continue;
+    const stories = sp.stories.filter(st => (!fs || st.status === fs) && (!q || (sp.id + ' ' + sp.title + ' ' + st.n + ' ' + st.name + ' ' + st.note).toLowerCase().includes(q)));
+    const specHit = (!fs || sp.status === fs) && (!q || (sp.id + ' ' + sp.title + ' ' + sp.note).toLowerCase().includes(q));
+    if (!specHit && !stories.length) continue;
+    const counts = `${sp.open} open / ${sp.closed} closed`;
+    html += `<tr class="spec" id="row-${sp.id}"><td><a href="${sp.dir}/spec.md" style="text-decoration:none"><span class="id">${sp.id}</span></a>${esc(sp.title)}</td><td>${chip(sp.status)}</td><td class="hide-sm">${esc(AREAS[sp.area])}</td><td class="note">${esc(sp.note)} <span class="ref">(${counts})</span></td></tr>`;
+    stories.forEach((st, j) => {
+      html += `<tr id="row-${sp.id}-${j}"><td style="padding-left:28px"><span class="us">${st.n}</span><span class="prio">${esc(st.prio)}</span>${esc(st.name)}</td><td>${chip(st.status)}</td><td class="hide-sm"></td><td class="note">${esc(st.note)}</td></tr>`;
+    });
+  }
+  $('#rows').innerHTML = html || '<tr><td colspan="4" class="note">Nothing matches.</td></tr>';
+}
+['#q', '#fArea', '#fStatus'].forEach(s => $(s).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
