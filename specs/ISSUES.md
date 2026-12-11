@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-137 issues · 108 open · 29 closed · 13 specs. Regenerated on every push and issue change.
+137 issues · 107 open · 30 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -49,12 +49,12 @@ owner after review; this list exists so it is not mistaken for a backlog.
 
 ## By spec
 
-### [`001-tech-debt-and-platform-bugs`](001-tech-debt-and-platform-bugs/spec.md) — 11 issues, 7 open
+### [`001-tech-debt-and-platform-bugs`](001-tech-debt-and-platform-bugs/spec.md) — 11 issues, 6 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
 | [#66](https://github.com/supabase-multitenant/supabase-multitenant/issues/66) | Bug: realtime container healthcheck reports unhealthy | open | bug | — | 001-tech-debt-and-platform-bugs | US1 |
-| [#161](https://github.com/supabase-multitenant/supabase-multitenant/issues/161) | P1: project status disagrees with reality — ghost active projects, one unhealthy rest | open |  | — | 001-tech-debt-and-platform-bugs | US1 |
+| [#161](https://github.com/supabase-multitenant/supabase-multitenant/issues/161) | P1: project status disagrees with reality — ghost active projects, one unhealthy rest | closed |  | — | 001-tech-debt-and-platform-bugs | US1 |
 | [#163](https://github.com/supabase-multitenant/supabase-multitenant/issues/163) | P1: shared gateway's local-file storage backend rejects every upload (InvalidKey, 'must be a relative path') | closed | bug, storage | — | 001-tech-debt-and-platform-bugs | US2 |
 | [#106](https://github.com/supabase-multitenant/supabase-multitenant/issues/106) | Bug: Coolify manual webhook answers 200 on a missing/invalid token, so pushes silently stop deploying | open | bug, platform | — | 001-tech-debt-and-platform-bugs | US3 |
 | [#108](https://github.com/supabase-multitenant/supabase-multitenant/issues/108) | Panel: deploy gap (Traefik re-discovery) + no audit log viewer | open | rbac, platform | — | 001-tech-debt-and-platform-bugs | US3 |
