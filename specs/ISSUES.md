@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-135 issues · 113 open · 22 closed · 13 specs. Regenerated on every push and issue change.
+135 issues · 112 open · 23 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -202,12 +202,12 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124) | Phase 6 — migrate the existing four projects | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US7 |
 
-### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 17 issues, 10 open
+### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 17 issues, 9 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
 | [#145](https://github.com/supabase-multitenant/supabase-multitenant/issues/145) | P0: new projects are born broken — DSNs missing and the panel env overrides each project .env | closed | bug, priority:critical | — | 011-supabase-cloud-parity | US1 |
-| [#156](https://github.com/supabase-multitenant/supabase-multitenant/issues/156) | P2: storage parity — buckets, policies and a panel entry point | open | feature, storage | — | 011-supabase-cloud-parity | US10 |
+| [#156](https://github.com/supabase-multitenant/supabase-multitenant/issues/156) | P2: storage parity — buckets, policies and a panel entry point | closed | feature, storage | — | 011-supabase-cloud-parity | US10 |
 | [#157](https://github.com/supabase-multitenant/supabase-multitenant/issues/157) | P3: database settings — Postgres config, extensions, network restrictions | open | feature, database | — | 011-supabase-cloud-parity | US11 |
 | [#158](https://github.com/supabase-multitenant/supabase-multitenant/issues/158) | P3: branching and read replicas | open | feature, database | — | 011-supabase-cloud-parity | US11 |
 | [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159) | P3: audit log surface for the panel | open | security, feature | — | 011-supabase-cloud-parity | US11 |
