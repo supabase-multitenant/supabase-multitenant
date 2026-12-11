@@ -5,6 +5,7 @@ import { promisify } from 'util'
 import { prisma } from './db'
 import { writeSecretFile } from './secret-file'
 import { storageEnvVars } from './storage-env'
+import { planEnvUpdate } from './env-update'
 import { platformSmtpEnv, smtpMigration } from './platform-smtp'
 import { mergeEnvFile } from './env-file'
 import { removeProjectTraefikConfig } from './traefik'
@@ -420,8 +421,20 @@ export async function updateProjectEnvVars(projectId: string, envVars: Record<st
       throw new Error('Project not found')
     }
 
-    // Update environment variables in database
-    for (const [key, value] of Object.entries(envVars)) {
+    // The keys the editor loaded; anything it dropped from the body is an explicit removal.
+    const before = await prisma.projectEnvVar.findMany({
+      where: { projectId },
+      select: { key: true },
+    })
+    const plan = planEnvUpdate(before.map((row) => row.key), envVars)
+
+    if (plan.removals.length > 0) {
+      await prisma.projectEnvVar.deleteMany({
+        where: { projectId, key: { in: plan.removals } },
+      })
+    }
+
+    for (const [key, value] of Object.entries(plan.upserts)) {
       await prisma.projectEnvVar.upsert({
         where: {
           projectId_key: {
@@ -438,15 +451,12 @@ export async function updateProjectEnvVars(projectId: string, envVars: Record<st
       })
     }
 
-    // Update .env file in project directory
+    // Merge into the file rather than replacing it: keys written straight to `.env` by repairs
+    // and migrations (GLOBAL_S3_BUCKET, platform SMTP, provider credentials) are not in the
+    // editor's body and must survive an edit (#163).
     const projectDir = path.join(getProjectsBasePath(), project.slug, 'docker')
     const envFilePath = path.join(projectDir, '.env')
-
-    const envContent = Object.entries(envVars)
-      .map(([key, value]) => `${key}=${value}`)
-      .join('\n')
-
-    await writeSecretFile(envFilePath, envContent)
+    await mergeEnvFile(envFilePath, plan.fileEntries)
 
     return { success: true }
   } catch (error) {

@@ -58,7 +58,7 @@ describe('backfillStorageEnv', () => {
 
     const result = await backfillStorageEnv(['with-storage'])
 
-    expect(result).toEqual({ checked: 1, written: 1, failed: [] })
+    expect(result).toEqual({ checked: 1, written: 1, projects: ['with-storage'], failed: [] })
     const env = await read(docker)
     expect(env).toContain(`GLOBAL_S3_BUCKET=${GLOBAL_S3_BUCKET_DEFAULT}`)
     expect(env).toContain('POSTGRES_PASSWORD=keep-me')
@@ -66,25 +66,28 @@ describe('backfillStorageEnv', () => {
   })
 
   it('replaces an empty value and is a no-op on the second run', async () => {
-    const docker = await seed('empty-value', { storage: true, env: 'GLOBAL_S3_BUCKET=\n' })
+    const docker = await seed('empty-value', { storage: true, env: 'GLOBAL_S3_BUCKET=\nSTORAGE_TENANT_ID=empty-value\n' })
 
     const first = await backfillStorageEnv(['empty-value'])
     const second = await backfillStorageEnv(['empty-value'])
 
     expect(first.written).toBe(1)
     expect(second.written).toBe(0)
-    expect((await read(docker)).trim()).toBe(`GLOBAL_S3_BUCKET=${GLOBAL_S3_BUCKET_DEFAULT}`)
+    const env = await read(docker)
+    expect(env).toContain(`GLOBAL_S3_BUCKET=${GLOBAL_S3_BUCKET_DEFAULT}`)
+    expect(env).toContain('STORAGE_TENANT_ID=empty-value')
   })
 
   it('never overwrites a configured bucket and never touches a project without storage', async () => {
-    const configured = await seed('configured', { storage: true, env: 'GLOBAL_S3_BUCKET=real-bucket\n' })
+    const configured = await seed('configured', { storage: true, env: 'GLOBAL_S3_BUCKET=real-bucket\nSTORAGE_TENANT_ID=configured\n' })
     const restOnly = await seed('rest-only', { storage: false, env: 'GLOBAL_S3_BUCKET=\n' })
 
     const result = await backfillStorageEnv(['configured', 'rest-only'])
 
     expect(result.checked).toBe(1)
     expect(result.written).toBe(0)
-    expect(await read(configured)).toBe('GLOBAL_S3_BUCKET=real-bucket\n')
+    expect(result.projects).toEqual(['configured'])
+    expect(await read(configured)).toBe('GLOBAL_S3_BUCKET=real-bucket\nSTORAGE_TENANT_ID=configured\n')
     expect(await read(restOnly)).toBe('GLOBAL_S3_BUCKET=\n')
   })
 })

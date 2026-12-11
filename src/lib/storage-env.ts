@@ -29,8 +29,10 @@ export function storageEnvVars(slug: string): Record<string, string> {
 export type BackfillStorageEnvResult = {
   /** Projects that actually run the storage service. */
   checked: number
-  /** Projects whose `.env` gained a GLOBAL_S3_BUCKET line in this run. */
+  /** Projects whose `.env` gained at least one missing storage key in this run. */
   written: number
+  /** Slugs of the projects that run storage; the caller mirrors the keys into the database. */
+  projects: string[]
   failed: Array<{ file: string; error: string }>
 }
 
@@ -49,7 +51,7 @@ const STORAGE_IMAGE = 'supabase/storage-api'
  */
 export async function backfillStorageEnv(slugs: string[]): Promise<BackfillStorageEnvResult> {
   const base = getProjectsBasePath()
-  const result: BackfillStorageEnvResult = { checked: 0, written: 0, failed: [] }
+  const result: BackfillStorageEnvResult = { checked: 0, written: 0, projects: [], failed: [] }
 
   for (const slug of slugs) {
     const dockerDir = path.join(base, slug, 'docker')
@@ -64,6 +66,7 @@ export async function backfillStorageEnv(slugs: string[]): Promise<BackfillStora
     }
     if (!compose.includes(STORAGE_IMAGE)) continue
     result.checked++
+    result.projects.push(slug)
 
     try {
       let existing = ''
@@ -73,10 +76,15 @@ export async function backfillStorageEnv(slugs: string[]): Promise<BackfillStora
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       }
 
-      const current = /^GLOBAL_S3_BUCKET=(.*)$/m.exec(existing)?.[1]?.trim()
-      if (current) continue
+      // Only fill keys the file is missing or has empty. A configured bucket is never replaced.
+      const missing: Record<string, string> = {}
+      for (const [key, value] of Object.entries(storageEnvVars(slug))) {
+        const current = new RegExp(`^${key}=(.*)$`, 'm').exec(existing)?.[1]?.trim()
+        if (!current) missing[key] = value
+      }
+      if (Object.keys(missing).length === 0) continue
 
-      await mergeEnvFile(envFile, { GLOBAL_S3_BUCKET: GLOBAL_S3_BUCKET_DEFAULT })
+      await mergeEnvFile(envFile, missing)
       result.written++
     } catch (error) {
       result.failed.push({
