@@ -326,11 +326,71 @@ http:
     ${PRODUCT_SLUG}:
       loadBalancer:
         servers:
-          - url: "http://${PANEL_CONTAINER_NAME}:3000"
+          - url: "http://panel:3000"
 `
 }
 
 /**
+ * Give the panel's own host a FILE-provider route, like Studio already has.
+ *
+ * Coolify routes the panel through Traefik's Docker provider, which has to re-discover the
+ * recreated container after every deploy; until it does, requests hit the catch-all and get 503
+ * for one to three minutes. A file-provider router pointing at the stable `panel` network alias
+ * (the compose service name, which every new container keeps) takes over immediately, because the
+ * alias resolves to whichever container is current. Coolify's own labels are left untouched; this
+ * router just wins on priority.
+ *
+ * Written at panel start and idempotent on purpose: if the dynamic directory is ever emptied, the
+ * next boot restores it.
+ */
+export async function ensurePanelFileRoute(): Promise<string | null> {
+  const authUrl = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL
+  if (!authUrl) return null
+  let host: string
+  try {
+    host = new URL(authUrl).hostname
+  } catch {
+    return null
+  }
+
+  const name = 'supabase-multitenant-panel-file'
+  const config = `# Auto-generated: the panel's own host via the stable \`panel\` alias (#108)
+# Priority above the Docker-provider route so a recreated container needs no re-discovery.
+http:
+  routers:
+    ${name}-http:
+      rule: Host(\`${host}\`)
+      entryPoints: [http]
+      service: ${name}
+      middlewares: [${name}-redirect]
+      priority: 200
+    ${name}-https:
+      rule: Host(\`${host}\`)
+      entryPoints: [https]
+      service: ${name}
+      tls:
+        certResolver: letsencrypt
+      priority: 200
+  middlewares:
+    ${name}-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+  services:
+    ${name}:
+      loadBalancer:
+        servers:
+          - url: "http://panel:3000"
+`
+  const configPath = path.join(getTraefikDynamicPath(), `${name}.yml`)
+  await fs.mkdir(getTraefikDynamicPath(), { recursive: true })
+  await fs.writeFile(configPath, config)
+  return configPath
+}
+
+/**
+ * Generate Traefik routing configuration for the Supabase Multitenant panel
+ *//**
  * Generate Traefik routing configuration for the Supabase Multitenant panel
  */
 export async function generatePanelTraefikConfig(domain: string): Promise<void> {

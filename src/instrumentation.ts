@@ -33,5 +33,17 @@ export async function register(): Promise<void> {
         `[instrumentation] backup scheduler did not start: ${error instanceof Error ? error.message : error}`
       )
     }
+
+    try {
+      // The panel's own host as a file-provider route, so a redeploy needs no Docker re-discovery
+      // and does not answer 503 for minutes (#108).
+      const { ensurePanelFileRoute } = await import('./lib/traefik')
+      const file = await ensurePanelFileRoute()
+      if (file) console.log(`[instrumentation] panel file route written: ${file}`)
+    } catch (error) {
+      console.error(
+        `[instrumentation] panel file route could not be written: ${error instanceof Error ? error.message : error}`
+      )
+    }
   }
 }
