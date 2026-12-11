@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   GATEWAY_CONTAINER,
+  gatewayBootstrapConfig,
   gatewayConnectCommand,
   gatewayDisconnectCommand,
   tenantNetwork,
@@ -35,5 +36,16 @@ describe('network join commands', () => {
   it('names the network the way compose does', () => {
     expect(tenantNetwork(SLUG)).toBe(`${SLUG}_default`)
     expect(tenantNetworkAlias(SLUG, 'gw')).toBe(`${SLUG}-gw`)
+  })
+})
+
+describe('gateway bootstrap', () => {
+  it('watches the config directory for both cds and lds, so a reload needs no restart', () => {
+    const yaml = gatewayBootstrapConfig()
+    const watched = yaml.match(/watched_directory: \{ path: \/etc\/envoy \}/g) ?? []
+    expect(watched).toHaveLength(2)
+    expect(yaml).toContain('path: /etc/envoy/cds.yaml')
+    expect(yaml).toContain('path: /etc/envoy/lds.yaml')
+    expect(yaml).toContain('resource_api_version: V3')
   })
 })
