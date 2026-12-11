@@ -620,6 +620,10 @@
     "163": {
       "spec": "001-tech-debt-and-platform-bugs",
       "story": "US2"
+    },
+    "164": {
+      "spec": "011-supabase-cloud-parity",
+      "story": "US12"
     }
   }
 }

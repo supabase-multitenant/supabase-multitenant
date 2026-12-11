@@ -133,7 +133,7 @@ Whenever a review, an incident or a harness run finds debt, it becomes a task in
 **Closed items, kept for the record:** #77 (Auth.js redirect to localhost), #104 (gateway container not namespaced, `d637383`), #105 (app middleware treats an unreachable backend as logged out).
 
 **Fixed without an issue, or under a wrong number:**
-- `0daee48` cites "#164". That issue doesn't exist. It fixed gateway sync, where one tenant's failed network join aborted routing for every tenant.
+- `0daee48` cites "#164", which did not exist at the time. It fixed gateway sync, where one tenant's failed network join aborted routing for every tenant. Issue #164 now exists, but it is a different topic (the external database endpoint).
 - `1562063` and `6a424ec` cite "#162", which is actually the open PR "stop claiming a cloud region". They made storage, realtime and functions selectable at project creation, and set `STORAGE_TENANT_ID`. The work belongs to #148 / #156.
 - Still open from that work: adding a stripped optional service back to an **existing** project's compose (`applyServiceGroups` can only start services already in the file). Tracked under #148.
 

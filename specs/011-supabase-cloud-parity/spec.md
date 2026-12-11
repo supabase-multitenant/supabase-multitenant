@@ -112,6 +112,25 @@ Per-project Postgres parameters without affecting other projects (#157). Branchi
 
 ---
 
+### User Story 12 - Connect to a project's database from outside the host (Priority: P1)
+
+A developer takes the connection string from the project page and runs `supabase db push` (or Prisma migrations, or psql) from their own machine. It works over TLS with the project's credentials, and nothing else on the platform is reachable with them (#164).
+
+**Why this priority**: every migration path assumes a real client can connect. Today the database publishes no host port, so the migration story (#90-#100) and "host a new app" (#103) are blocked for anyone not on the host.
+
+**Independent Test**: from outside the host, `supabase db push --db-url postgresql://...` applies a migration to the test bed, and the change is visible through the project's REST API. The same credentials against another project's endpoint are refused.
+
+**Acceptance Scenarios**:
+
+1. **Given** a project, **When** its page is opened, **Then** it shows a TLS connection string and its pooler variant.
+2. **Given** the direct or pooled endpoint, **When** a client connects without TLS, **Then** the connection is refused.
+3. **Given** project A's credentials, **When** they are used against project B's endpoint, **Then** authentication fails and nothing about B is revealed.
+4. **Given** an operator, **When** they rotate or revoke the endpoint credentials, **Then** existing connections are cut and the panel shows the new string after an audited action.
+
+**Open design questions** (settle in `plan.md`): shared Supavisor (spec 010 phase 2, #121) versus a per-tenant Traefik SNI route versus a per-tenant TCP proxy; certificate strategy; and the connection/rate limits per tenant.
+
+---
+
 ### Edge Cases
 
 - A provider secret pasted with whitespace or newlines: trimmed or rejected, never written into env unquoted.
@@ -144,4 +163,4 @@ Per-project Postgres parameters without affecting other projects (#157). Branchi
 
 ## Notes
 
-- Order of work: #146 real round-trip, #147/#155 delivered mail, #148 for existing projects, #163 then #156, #149, #152, #153.
+- Order of work: #146 real round-trip, #147/#155 delivered mail, #148 for existing projects, #163 then #156, #149, #152, #153, #164 (external database endpoint).

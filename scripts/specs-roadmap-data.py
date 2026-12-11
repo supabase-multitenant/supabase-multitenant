@@ -130,6 +130,7 @@ STORY_STATUS = {
     ("011", 9): ("draft", "#153 open."),
     ("011", 10): ("block", "#156 open; every upload fails with #163."),
     ("011", 11): ("draft", "#157, #158, #159 open."),
+    ("011", 12): ("draft", "#164 open: no external connection string yet."),
     ("012", 1): ("draft", "#133, #141 open."),
     ("012", 2): ("draft", "#135, #139 open."),
     ("012", 3): ("draft", "#136 open."),

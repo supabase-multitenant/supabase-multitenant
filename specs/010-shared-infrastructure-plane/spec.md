@@ -120,3 +120,4 @@ Pausing stops a tenant's containers and releases its route while keeping its dat
 ## Notes
 
 - Built: `src/lib/shared-plane.ts`, `slim-compose.ts`, `service-groups.ts`, `idle-reaper.ts`, `tenant-gateway*.ts`; `POST /api/gateway/sync`.
+- Gateway reload is now file-watched, ordered and acknowledged (clusters before listeners, via the admin API): measured 218/218 HTTP 200 on a tenant API while a sync ran, against 128/139 failures before. The only restart left is the one-time bootstrap upgrade. See spec 011 US9 and the #153 follow-up commits.
