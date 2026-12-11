@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { recordAudit, requireOrgPermission } from '@/lib/access'
 import { createInvitation, listInvitations, resolveOrigin } from '@/lib/invitations'
 import { ROLE_DEFINITIONS, normalizeRole } from '@/lib/authz'
+import { prisma } from '@/lib/db'
+import { panelMailConfigured, sendInvitationMail } from '@/lib/panel-mail'
 
 interface RouteContext {
   params: Promise<{ orgId: string }>
@@ -25,8 +27,10 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 /**
  * Create an invitation for someone who has no account yet.
  *
- * No mail is sent: the response carries the link, which the inviter passes on.
- * Wiring an email provider later only changes who delivers it.
+ * With the platform SMTP account configured the message is mailed and the link is not returned;
+ * without it the response carries the link, which the inviter passes on. A delivery failure is
+ * surfaced to the inviter (with the link, so the invitation is still usable) and audited, never
+ * swallowed: the inviter must not believe the teammate was told when they were not (#155).
  */
 export async function POST(request: NextRequest, { params }: RouteContext) {
   const { orgId } = await params
@@ -80,6 +84,38 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       },
     })
 
+    let mailId: string | null = null
+    let mailError: string | null = null
+    if (panelMailConfigured()) {
+      const organization = await prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { name: true },
+      })
+      try {
+        const sent = await sendInvitationMail({
+          to: invitation.email,
+          inviteUrl: invitation.url,
+          organizationName: organization?.name ?? 'the organization',
+          inviterEmail: auth.session.user.email ?? '',
+        })
+        mailId = sent.id
+      } catch (error) {
+        mailError = error instanceof Error ? error.message : String(error)
+        console.error('Invitation mail failed:', error)
+        await recordAudit({
+          action: 'member.invite_mail_failed',
+          organizationId: orgId,
+          actorId: auth.session.user.id,
+          actorEmail: auth.session.user.email,
+          targetType: 'invitation',
+          targetId: invitation.id,
+          metadata: { email: invitation.email },
+        })
+      }
+    }
+
+    const mailed = mailId !== null
+
     return NextResponse.json({
       invitation: {
         id: invitation.id,
@@ -89,8 +125,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         customRole: invitation.customRole,
         expiresAt: invitation.expiresAt,
       },
-      // Shown once — only the hash is stored.
-      inviteUrl: invitation.url,
+      delivery: mailed ? 'email' : 'link',
+      ...(mailed
+        ? { mail: { sent: true, id: mailId } }
+        : {
+            // Shown once — only the hash is stored. Also the fallback when mailing failed.
+            inviteUrl: invitation.url,
+            ...(mailError
+              ? { warning: `The invitation email could not be sent (${mailError}). Share this link instead.` }
+              : {}),
+          }),
     })
   } catch (error) {
     const status = (error as { status?: number }).status
