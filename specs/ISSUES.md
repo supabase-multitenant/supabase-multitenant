@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-137 issues · 113 open · 24 closed · 13 specs. Regenerated on every push and issue change.
+137 issues · 110 open · 27 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -43,7 +43,6 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#126](https://github.com/supabase-multitenant/supabase-multitenant/issues/126) | Feature: hibernate / pause a project (like Supabase Cloud), restore quickly | open | enhancement, ux, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#146](https://github.com/supabase-multitenant/supabase-multitenant/issues/146) | P0: OAuth providers — per-project provider configuration in the panel | open | auth, feature | — | 011-supabase-cloud-parity | US2 |
-| [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147) | P1: auth email per project — SMTP, sender, templates | open | auth, feature | — | 011-supabase-cloud-parity | US3 |
 | [#150](https://github.com/supabase-multitenant/supabase-multitenant/issues/150) | P1: backups — scheduled, downloadable, restorable | open | feature, backups | — | 011-supabase-cloud-parity | US5 |
 | [#151](https://github.com/supabase-multitenant/supabase-multitenant/issues/151) | P1: logs — per-service, queryable from the panel | open | feature, observability | — | 011-supabase-cloud-parity | US6 |
 | [#154](https://github.com/supabase-multitenant/supabase-multitenant/issues/154) | P2: usage and health per project — db size, connections, requests, MAU | open | feature, observability | — | 011-supabase-cloud-parity | US6 |
@@ -203,7 +202,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124) | Phase 6 — migrate the existing four projects | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US7 |
 
-### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 18 issues, 10 open
+### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 18 issues, 8 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -215,8 +214,8 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#164](https://github.com/supabase-multitenant/supabase-multitenant/issues/164) | P1: project databases are unreachable from outside the host (no TLS connection string or pooler endpoint) | open | feature, database | — | 011-supabase-cloud-parity | US12 |
 | [#146](https://github.com/supabase-multitenant/supabase-multitenant/issues/146) | P0: OAuth providers — per-project provider configuration in the panel | open | auth, feature | — | 011-supabase-cloud-parity | US2 |
 | [#109](https://github.com/supabase-multitenant/supabase-multitenant/issues/109) | Password reset: hashed single-use tokens + pages | closed |  | — | 011-supabase-cloud-parity | US3 |
-| [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147) | P1: auth email per project — SMTP, sender, templates | open | auth, feature | — | 011-supabase-cloud-parity | US3 |
-| [#155](https://github.com/supabase-multitenant/supabase-multitenant/issues/155) | P2: panel mail transport — invites and password resets by email | open | feature, panel | — | 011-supabase-cloud-parity | US3 |
+| [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147) | P1: auth email per project — SMTP, sender, templates | closed | auth, feature | — | 011-supabase-cloud-parity | US3 |
+| [#155](https://github.com/supabase-multitenant/supabase-multitenant/issues/155) | P2: panel mail transport — invites and password resets by email | closed | feature, panel | — | 011-supabase-cloud-parity | US3 |
 | [#148](https://github.com/supabase-multitenant/supabase-multitenant/issues/148) | P1: service opt-in per project — realtime, storage, functions — with live status | closed | feature, lifecycle | — | 011-supabase-cloud-parity | US4 |
 | [#150](https://github.com/supabase-multitenant/supabase-multitenant/issues/150) | P1: backups — scheduled, downloadable, restorable | open | feature, backups | — | 011-supabase-cloud-parity | US5 |
 | [#160](https://github.com/supabase-multitenant/supabase-multitenant/issues/160) | P0: backups dump only the public schema — restoring loses every end user | closed | feature | — | 011-supabase-cloud-parity | US5 |
@@ -226,7 +225,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#152](https://github.com/supabase-multitenant/supabase-multitenant/issues/152) | P1: custom domains + TLS, end to end | closed | feature, domains | — | 011-supabase-cloud-parity | US8 |
 | [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153) | P2: API key rotation with gateway refresh | closed | security, feature | — | 011-supabase-cloud-parity | US9 |
 
-### [`012-tenancy-security-hardening`](012-tenancy-security-hardening/spec.md) — 11 issues, 11 open
+### [`012-tenancy-security-hardening`](012-tenancy-security-hardening/spec.md) — 11 issues, 10 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -236,7 +235,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#139](https://github.com/supabase-multitenant/supabase-multitenant/issues/139) | MK: a system-wide admin area, gated more strictly than an organization role | open | ux, admin, platform | — | 012-tenancy-security-hardening | US2 |
 | [#136](https://github.com/supabase-multitenant/supabase-multitenant/issues/136) | MK: short-lived single-use codes for one-off confirmations | open | auth, security | — | 012-tenancy-security-hardening | US3 |
 | [#137](https://github.com/supabase-multitenant/supabase-multitenant/issues/137) | MK: invitation renewal and explicit revocation | open | rbac | — | 012-tenancy-security-hardening | US4 |
-| [#138](https://github.com/supabase-multitenant/supabase-multitenant/issues/138) | MK: transactional email for invitations and password resets | open | auth, platform | — | 012-tenancy-security-hardening | US4 |
+| [#138](https://github.com/supabase-multitenant/supabase-multitenant/issues/138) | MK: transactional email for invitations and password resets | closed | auth, platform | — | 012-tenancy-security-hardening | US4 |
 | [#134](https://github.com/supabase-multitenant/supabase-multitenant/issues/134) | MK: role ordering for custom roles, and a decision on equal peers (premise corrected) | open | rbac, security | — | 012-tenancy-security-hardening | US5 |
 | [#142](https://github.com/supabase-multitenant/supabase-multitenant/issues/142) | MK: surface the audit log in the UI | open | ux, admin, security | — | 012-tenancy-security-hardening | US6 |
 | [#140](https://github.com/supabase-multitenant/supabase-multitenant/issues/140) | MK: plan-based entitlements and limits | open | idea, platform | — | 012-tenancy-security-hardening | US7 |
