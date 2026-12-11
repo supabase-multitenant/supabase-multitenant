@@ -3,6 +3,10 @@ import path from 'node:path'
 import { prisma } from '@/lib/db'
 import { recordAudit, requireProjectPermission } from '@/lib/access'
 import { getProjectsBasePath } from '@/lib/paths'
+import { ensureOptionalServicesInCompose } from '@/lib/add-services'
+import { backfillStorageEnv } from '@/lib/storage-env'
+import { slotFromEnv, tenantSlot } from '@/lib/tenant-gateway'
+import { syncSharedGateway } from '@/lib/tenant-gateway-apply'
 import {
   ENABLED_SERVICES_KEY,
   applyServiceGroups,
@@ -83,17 +87,49 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
 
   const projectDir = path.join(getProjectsBasePath(), project.slug, 'docker')
 
+  const groups = parseEnabledGroups(serialized)
+
+  // A project created without storage/realtime/functions has no block for them in its compose, so
+  // there is nothing to start (#148). Add the missing blocks first, built exactly as creation does.
+  let added: string[] = []
+  try {
+    const envRows = await prisma.projectEnvVar.findMany({ where: { projectId: id } })
+    const slot = slotFromEnv(Object.fromEntries(envRows.map((e) => [e.key, e.value])))
+    if (slot === null) throw new Error('Project has no GATEWAY_SLOT; run gateway sync first')
+    added = await ensureOptionalServicesInCompose({
+      projectDir,
+      slug: project.slug,
+      gatewayPort: tenantSlot(slot).listenerPort,
+      groups,
+    })
+    if (added.includes('storage')) await backfillStorageEnv([project.slug])
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to add services to the compose' },
+      { status: 500 }
+    )
+  }
+
   let result
   try {
     result = await applyServiceGroups({
       projectDir,
-      groups: parseEnabledGroups(serialized),
+      groups,
     })
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to apply service groups' },
       { status: 500 }
     )
+  }
+
+  // New containers must be reachable through the tenant's gateway listener.
+  if (added.length > 0) {
+    try {
+      await syncSharedGateway()
+    } catch (error) {
+      console.error(`services: gateway sync after adding ${added.join(', ')} failed:`, error)
+    }
   }
 
   // Only record the change once it actually took effect, so the stored value never claims a state
@@ -111,12 +147,13 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
     actorEmail: auth.session.user.email,
     targetType: 'project',
     targetId: id,
-    metadata: { enabled: serialized, ...result },
+    metadata: { enabled: serialized, added, ...result },
   })
 
   return NextResponse.json({
     success: true,
-    enabled: parseEnabledGroups(serialized),
+    enabled: groups,
+    added,
     ...result,
   })
 }
