@@ -12,6 +12,7 @@ import {
   parseBackupFileName,
   selectBackupsToPrune,
   serializeBackup,
+  tenantDirectoryPlan,
   validateRestoreTarget,
   DEFAULT_RETENTION,
   DEFAULT_SCHEMAS,
@@ -206,5 +207,24 @@ describe('validateRestoreTarget', () => {
     expect(() => validateRestoreTarget({ ...ok, backupKind: 'storage' })).toThrow(
       /Only database backups/
     )
+  })
+})
+
+describe('tenantDirectoryPlan', () => {
+  it('rebases the archive single source directory onto the target slug', () => {
+    expect(tenantDirectoryPlan(['mdr-source-123'], 'mdr-target-456')).toEqual({
+      rebaseFrom: 'mdr-source-123',
+    })
+  })
+
+  it('does nothing when the target directory is already there', () => {
+    expect(tenantDirectoryPlan(['mdr-target-456'], 'mdr-target-456')).toEqual({ rebaseFrom: null })
+    expect(tenantDirectoryPlan(['mdr-source-123', 'mdr-target-456'], 'mdr-target-456')).toEqual({
+      rebaseFrom: null,
+    })
+  })
+
+  it('refuses to guess when several directories could be the source', () => {
+    expect(tenantDirectoryPlan(['a', 'b'], 'c')).toEqual({ ambiguous: true, directories: ['a', 'b'] })
   })
 })

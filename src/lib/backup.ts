@@ -674,6 +674,53 @@ export async function restoreDatabaseBackup(
  * container restart is needed for them to appear — only the `storage.objects` database rows
  * (restored separately, as part of a database backup/restore) make the gateway aware of them.
  */
+/**
+ * Decide which directory under the bucket root must be renamed to the target's slug.
+ *
+ * Pure, so the refusal is testable: exactly one tenant directory that is not the target can be
+ * rebased; the target's own directory already present means nothing to do; anything else is
+ * ambiguous and a restore must fail rather than guess.
+ */
+export function tenantDirectoryPlan(
+  directories: string[],
+  targetSlug: string
+): { rebaseFrom: string | null } | { ambiguous: true; directories: string[] } {
+  if (directories.includes(targetSlug)) return { rebaseFrom: null }
+  if (directories.length === 1) return { rebaseFrom: directories[0] }
+  return { ambiguous: true, directories }
+}
+
+async function rebaseRestoredTenantDirectory(
+  volumePath: string,
+  target: { id: string; slug: string }
+): Promise<void> {
+  const bucketRow = await prisma.projectEnvVar.findFirst({
+    where: { projectId: target.id, key: 'GLOBAL_S3_BUCKET' },
+    select: { value: true },
+  })
+  const bucket = bucketRow?.value?.trim() || 'stub'
+  const bucketRoot = path.join(volumePath, bucket)
+
+  let entries: string[]
+  try {
+    const dirents = await fs.readdir(bucketRoot, { withFileTypes: true })
+    entries = dirents.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  } catch {
+    return // No object files in the archive (metadata-only backup): nothing to rebase.
+  }
+
+  const plan = tenantDirectoryPlan(entries, target.slug)
+  if ('ambiguous' in plan) {
+    throw new Error(
+      `Storage restore: cannot tell which tenant directory to restore into ${target.slug}. ` +
+        `Found ${plan.directories.join(', ')} under ${bucketRoot}.`
+    )
+  }
+  if (plan.rebaseFrom) {
+    await fs.rename(path.join(bucketRoot, plan.rebaseFrom), path.join(bucketRoot, target.slug))
+  }
+}
+
 export async function restoreStorageBackup(
   backupId: string,
   target: { id: string; slug: string }
@@ -692,6 +739,11 @@ export async function restoreStorageBackup(
 
   const { code, stderr } = await run('tar', ['xzf', backup.filePath, '-C', volumePath])
   if (code !== 0) throw new Error(`Storage restore failed for ${target.slug}: ${stderr.slice(-400)}`)
+
+  // The archive preserves the SOURCE's tenant directory (`<bucket>/<source-slug>/...`), but the
+  // target's storage service only looks under its own slug. Without this rebase the files are on
+  // disk and every download still 500s with ENOENT — found by the #97 verification harness.
+  await rebaseRestoredTenantDirectory(volumePath, target)
 
   await prisma.projectBackup.update({
     where: { id: backup.id },
