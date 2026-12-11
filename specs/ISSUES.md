@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-137 issues · 110 open · 27 closed · 13 specs. Regenerated on every push and issue change.
+137 issues · 108 open · 29 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -202,7 +202,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124) | Phase 6 — migrate the existing four projects | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US7 |
 
-### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 18 issues, 8 open
+### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 18 issues, 7 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -210,7 +210,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#156](https://github.com/supabase-multitenant/supabase-multitenant/issues/156) | P2: storage parity — buckets, policies and a panel entry point | closed | feature, storage | — | 011-supabase-cloud-parity | US10 |
 | [#157](https://github.com/supabase-multitenant/supabase-multitenant/issues/157) | P3: database settings — Postgres config, extensions, network restrictions | open | feature, database | — | 011-supabase-cloud-parity | US11 |
 | [#158](https://github.com/supabase-multitenant/supabase-multitenant/issues/158) | P3: branching and read replicas | open | feature, database | — | 011-supabase-cloud-parity | US11 |
-| [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159) | P3: audit log surface for the panel | open | security, feature | — | 011-supabase-cloud-parity | US11 |
+| [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159) | P3: audit log surface for the panel | closed | security, feature | — | 011-supabase-cloud-parity | US11 |
 | [#164](https://github.com/supabase-multitenant/supabase-multitenant/issues/164) | P1: project databases are unreachable from outside the host (no TLS connection string or pooler endpoint) | open | feature, database | — | 011-supabase-cloud-parity | US12 |
 | [#146](https://github.com/supabase-multitenant/supabase-multitenant/issues/146) | P0: OAuth providers — per-project provider configuration in the panel | open | auth, feature | — | 011-supabase-cloud-parity | US2 |
 | [#109](https://github.com/supabase-multitenant/supabase-multitenant/issues/109) | Password reset: hashed single-use tokens + pages | closed |  | — | 011-supabase-cloud-parity | US3 |
@@ -225,7 +225,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#152](https://github.com/supabase-multitenant/supabase-multitenant/issues/152) | P1: custom domains + TLS, end to end | closed | feature, domains | — | 011-supabase-cloud-parity | US8 |
 | [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153) | P2: API key rotation with gateway refresh | closed | security, feature | — | 011-supabase-cloud-parity | US9 |
 
-### [`012-tenancy-security-hardening`](012-tenancy-security-hardening/spec.md) — 11 issues, 10 open
+### [`012-tenancy-security-hardening`](012-tenancy-security-hardening/spec.md) — 11 issues, 9 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -237,7 +237,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#137](https://github.com/supabase-multitenant/supabase-multitenant/issues/137) | MK: invitation renewal and explicit revocation | open | rbac | — | 012-tenancy-security-hardening | US4 |
 | [#138](https://github.com/supabase-multitenant/supabase-multitenant/issues/138) | MK: transactional email for invitations and password resets | closed | auth, platform | — | 012-tenancy-security-hardening | US4 |
 | [#134](https://github.com/supabase-multitenant/supabase-multitenant/issues/134) | MK: role ordering for custom roles, and a decision on equal peers (premise corrected) | open | rbac, security | — | 012-tenancy-security-hardening | US5 |
-| [#142](https://github.com/supabase-multitenant/supabase-multitenant/issues/142) | MK: surface the audit log in the UI | open | ux, admin, security | — | 012-tenancy-security-hardening | US6 |
+| [#142](https://github.com/supabase-multitenant/supabase-multitenant/issues/142) | MK: surface the audit log in the UI | closed | ux, admin, security | — | 012-tenancy-security-hardening | US6 |
 | [#140](https://github.com/supabase-multitenant/supabase-multitenant/issues/140) | MK: plan-based entitlements and limits | open | idea, platform | — | 012-tenancy-security-hardening | US7 |
 | [#143](https://github.com/supabase-multitenant/supabase-multitenant/issues/143) | MK: one account concept for personal and team tenancy | open | rbac, platform, deferred | — | 012-tenancy-security-hardening | US8 |
 
