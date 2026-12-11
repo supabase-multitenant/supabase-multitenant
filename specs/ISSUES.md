@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-137 issues · 107 open · 30 closed · 13 specs. Regenerated on every push and issue change.
+137 issues · 106 open · 31 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -166,7 +166,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#71](https://github.com/supabase-multitenant/supabase-multitenant/issues/71) | Docs: setup, Auth.js providers, RBAC matrix, system DB | open | docs | Hardening, Docs & Release | 008-hardening-docs-and-release | US5 |
 | [#116](https://github.com/supabase-multitenant/supabase-multitenant/issues/116) | Edge-function secrets: value quoting, missing-compose handling, non-transactional write | open | enhancement, tech-debt | Hardening, Docs & Release | 008-hardening-docs-and-release | US5 |
 
-### [`009-cloud-to-self-hosted-migration`](009-cloud-to-self-hosted-migration/spec.md) — 15 issues, 14 open
+### [`009-cloud-to-self-hosted-migration`](009-cloud-to-self-hosted-migration/spec.md) — 15 issues, 13 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -177,7 +177,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#93](https://github.com/supabase-multitenant/supabase-multitenant/issues/93) | Migration: Storage — buckets, objects and storage RLS policies | open | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US2 |
 | [#94](https://github.com/supabase-multitenant/supabase-multitenant/issues/94) | Migration: Edge Functions — source, secrets and deploy | open | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US2 |
 | [#96](https://github.com/supabase-multitenant/supabase-multitenant/issues/96) | Migration: Realtime parity (publications, replication, websocket URL) | open | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US2 |
-| [#97](https://github.com/supabase-multitenant/supabase-multitenant/issues/97) | Migration: verification harness (row counts, RLS assertions, auth + storage checks) | open | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US3 |
+| [#97](https://github.com/supabase-multitenant/supabase-multitenant/issues/97) | Migration: verification harness (row counts, RLS assertions, auth + storage checks) | closed | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US3 |
 | [#95](https://github.com/supabase-multitenant/supabase-multitenant/issues/95) | Migration: mint API keys + re-point clients (anon / service_role JWTs) | open | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US4 |
 | [#98](https://github.com/supabase-multitenant/supabase-multitenant/issues/98) | Migration: cutover runbook + rollback plan | open | docs, migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US4 |
 | [#99](https://github.com/supabase-multitenant/supabase-multitenant/issues/99) | All0e: end-to-end migration dry run of the All0e Supabase project | open | migration | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US4 |
