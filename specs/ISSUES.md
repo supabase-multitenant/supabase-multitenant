@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-135 issues · 116 open · 19 closed · 13 specs. Regenerated on every push and issue change.
+135 issues · 115 open · 20 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -202,7 +202,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124) | Phase 6 — migrate the existing four projects | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US7 |
 
-### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 17 issues, 13 open
+### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 17 issues, 12 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -222,7 +222,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#154](https://github.com/supabase-multitenant/supabase-multitenant/issues/154) | P2: usage and health per project — db size, connections, requests, MAU | open | feature, observability | — | 011-supabase-cloud-parity | US6 |
 | [#149](https://github.com/supabase-multitenant/supabase-multitenant/issues/149) | P1: edge functions managed from the panel — deploy, list, secrets, logs | open | feature, functions | — | 011-supabase-cloud-parity | US7 |
 | [#152](https://github.com/supabase-multitenant/supabase-multitenant/issues/152) | P1: custom domains + TLS, end to end | open | feature, domains | — | 011-supabase-cloud-parity | US8 |
-| [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153) | P2: API key rotation with gateway refresh | open | security, feature | — | 011-supabase-cloud-parity | US9 |
+| [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153) | P2: API key rotation with gateway refresh | closed | security, feature | — | 011-supabase-cloud-parity | US9 |
 
 ### [`012-tenancy-security-hardening`](012-tenancy-security-hardening/spec.md) — 11 issues, 11 open
 
