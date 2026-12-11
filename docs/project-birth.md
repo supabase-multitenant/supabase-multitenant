@@ -137,6 +137,7 @@ the panel) works fine. Create it with:
 docker run -d --name smbt-shared-gateway --restart unless-stopped --user 0:0 \
   --network supabase-multitenant-network \
   -p 10.0.2.1:11130-11149:8100-8119 \
+  -p 10.0.2.1:19901:9901 \
   -v /data/shared/gateway/envoy:/etc/envoy:ro \
   envoyproxy/envoy:v1.39.1 --config-path /etc/envoy/envoy.yaml --log-level warn
 ```

@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   GATEWAY_CONTAINER,
+  clusterNames,
   gatewayBootstrapConfig,
   gatewayConnectCommand,
   gatewayDisconnectCommand,
+  listenerNames,
   tenantNetwork,
   tenantNetworkAlias,
+  unionClusterDocuments,
 } from '../src/lib/tenant-gateway-apply'
 
 const SLUG = 'birth-check-1791919976310'
@@ -47,5 +50,35 @@ describe('gateway bootstrap', () => {
     expect(yaml).toContain('path: /etc/envoy/cds.yaml')
     expect(yaml).toContain('path: /etc/envoy/lds.yaml')
     expect(yaml).toContain('resource_api_version: V3')
+  })
+})
+
+const cluster = (name: string) => `    - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster
+      name: ${name}
+      connect_timeout: 5s`
+
+const document = (...names: string[]) => `resources:\n${names.map(cluster).join('\n')}\n`
+
+const listener = (name: string) => `  - '@type': type.googleapis.com/envoy.config.listener.v3.Listener
+    name: ${name}
+    address: {}`
+
+describe('gateway config ordering', () => {
+  it('carries old-only clusters into the transitional document, without duplicating shared ones', () => {
+    const union = unionClusterDocuments(
+      document('a-auth', 'old-rest'),
+      document('a-auth', 'b-auth')
+    )
+    expect(clusterNames(union).sort()).toEqual(['a-auth', 'b-auth', 'old-rest'])
+  })
+
+  it('is a no-op when nothing is being removed', () => {
+    const next = document('a-auth')
+    expect(unionClusterDocuments(document('a-auth'), next)).toBe(next)
+  })
+
+  it('reads the listener names a document asks envoy to run', () => {
+    const names = listenerNames(`resources:\n${listener('supabase-one')}\n${listener('supabase-two')}\n`)
+    expect(names).toEqual(['supabase-one', 'supabase-two'])
   })
 })

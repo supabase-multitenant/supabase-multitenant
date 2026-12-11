@@ -173,13 +173,150 @@ export async function writeGatewayConfig(
   })
 
   await fs.mkdir(GATEWAY_CONFIG_DIR, { recursive: true })
-  // Written to a temp file and renamed: Envoy's filesystem subscription watches the directory, and
-  // a rename is the event it reliably re-reads on. In-place truncate-and-write can be observed
-  // half-way through, which would be a config the subscription NACKs.
-  await writeConfigFile(path.join(GATEWAY_CONFIG_DIR, 'cds.yaml'), cds)
-  await writeConfigFile(path.join(GATEWAY_CONFIG_DIR, 'lds.yaml'), lds)
+
+  // The order matters, and Envoy only tells us it worked through its admin API. A listener that
+  // names a cluster the gateway does not have yet is rejected wholesale ("route: unknown cluster"),
+  // which is how a brand-new tenant ended up with no route at all. So:
+  //   1. publish clusters as a UNION of old and new, so neither the new listeners nor the old ones
+  //      can reference anything missing;
+  //   2. publish the new listeners and wait until Envoy reports them active;
+  //   3. publish the final cluster set, dropping the ones only old listeners used.
+  const cdsFile = path.join(GATEWAY_CONFIG_DIR, 'cds.yaml')
+  const ldsFile = path.join(GATEWAY_CONFIG_DIR, 'lds.yaml')
+  const previousCds = await readIfPresent(cdsFile)
+  const union = unionClusterDocuments(previousCds, cds)
+
+  await writeConfigFile(cdsFile, union)
+  await waitForGatewayConfig({
+    clusters: clusterNames(union),
+    listeners: [],
+  })
+
+  await writeConfigFile(ldsFile, lds)
+  await waitForGatewayConfig({ clusters: [], listeners: listenerNames(lds) })
+
+  await writeConfigFile(cdsFile, cds)
+  await waitForGatewayConfig({ clusters: clusterNames(cds), listeners: [] })
 
   return ports
+}
+
+/** Where Envoy's admin API answers. Published so the panel can confirm a reload was applied. */
+export const GATEWAY_ADMIN_URL = process.env.GATEWAY_ADMIN_URL ?? 'http://10.0.2.1:19901'
+
+async function readIfPresent(file: string): Promise<string> {
+  try {
+    return await fs.readFile(file, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+type ClusterBlock = { name: string; text: string }
+
+/** Split a cluster document into its per-cluster blocks (the file is a `resources:` list). */
+function parseClusterDocument(doc: string): { header: string; blocks: ClusterBlock[] } {
+  const marker = "- '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster"
+  const lines = doc.split('\n')
+  const header: string[] = []
+  const blocks: ClusterBlock[] = []
+  let current: string[] | null = null
+
+  const flush = () => {
+    if (!current) return
+    const text = current.join('\n')
+    const name = /^\s+name:\s+(\S+)$/m.exec(text)?.[1]
+    if (name) blocks.push({ name, text })
+    current = null
+  }
+
+  for (const line of lines) {
+    if (line.trimStart().startsWith(marker)) {
+      flush()
+      current = [line]
+    } else if (current) {
+      current.push(line)
+    } else {
+      header.push(line)
+    }
+  }
+  flush()
+
+  return { header: header.join('\n').replace(/\n*$/, '\n'), blocks }
+}
+
+/**
+ * New clusters plus every old cluster the new document dropped.
+ *
+ * Old-only clusters are harmless for one reload: nothing references them once the old listeners
+ * are gone, and they disappear in the final write.
+ */
+export function unionClusterDocuments(previous: string, next: string): string {
+  if (!previous.trim()) return next
+  const before = parseClusterDocument(previous)
+  const after = parseClusterDocument(next)
+  const seen = new Set(after.blocks.map((block) => block.name))
+  const carried = before.blocks.filter((block) => !seen.has(block.name))
+  if (carried.length === 0) return next
+  return `${after.header}${[...after.blocks, ...carried].map((block) => block.text).join('\n')}\n`
+}
+
+export function clusterNames(doc: string): string[] {
+  return parseClusterDocument(doc).blocks.map((block) => block.name)
+}
+
+export function listenerNames(doc: string): string[] {
+  return [...doc.matchAll(/^\s+name:\s+(supabase-\S+)$/gm)].map((match) => match[1])
+}
+
+type AdminConfig = { clusters: Set<string>; listeners: Set<string> }
+
+async function readGatewayAdmin(): Promise<AdminConfig | null> {
+  try {
+    const response = await fetch(`${GATEWAY_ADMIN_URL}/config_dump`, {
+      signal: AbortSignal.timeout(2000),
+    })
+    if (!response.ok) return null
+    const dump = (await response.json()) as { configs?: Array<{ '@type'?: string; name?: string }> }
+    const clusters = new Set<string>()
+    const listeners = new Set<string>()
+    for (const config of dump.configs ?? []) {
+      if (!config.name) continue
+      if (config['@type']?.includes('Cluster')) clusters.add(config.name)
+      if (config['@type']?.includes('Listener')) listeners.add(config.name)
+    }
+    return { clusters, listeners }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Wait until Envoy reports the named clusters and listeners. If the admin API is unreachable (a
+ * host that has not published it), fall back to a short pause: the write still happened and the
+ * next sync will confirm everything, but the caller is not blocked on a response that never comes.
+ */
+export async function waitForGatewayConfig(
+  wanted: { clusters: string[]; listeners: string[] },
+  timeoutMs = 10_000
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const state = await readGatewayAdmin()
+    if (!state) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return false
+    }
+    const missingClusters = wanted.clusters.filter((name) => !state.clusters.has(name))
+    const missingListeners = wanted.listeners.filter((name) => !state.listeners.has(name))
+    if (missingClusters.length === 0 && missingListeners.length === 0) return true
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  console.error(
+    `Gateway sync: envoy did not acknowledge within ${timeoutMs}ms ` +
+      `(clusters ${wanted.clusters.length}, listeners ${wanted.listeners.length})`
+  )
+  return false
 }
 
 /**
