@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-137 issues · 114 open · 23 closed · 13 specs. Regenerated on every push and issue change.
+137 issues · 113 open · 24 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -187,7 +187,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#107](https://github.com/supabase-multitenant/supabase-multitenant/issues/107) | Backups: continuous WAL archiving for true point-in-time recovery | open | migration, platform | — | 009-cloud-to-self-hosted-migration | US5 |
 | [#103](https://github.com/supabase-multitenant/supabase-multitenant/issues/103) | Platform: "host a new app" flow (stable domains, secrets, one-click deploy) | open | ux, platform | Cloud to self-hosted migration & app hosting | 009-cloud-to-self-hosted-migration | US6 |
 
-### [`010-shared-infrastructure-plane`](010-shared-infrastructure-plane/spec.md) — 11 issues, 10 open
+### [`010-shared-infrastructure-plane`](010-shared-infrastructure-plane/spec.md) — 11 issues, 9 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -197,7 +197,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#120](https://github.com/supabase-multitenant/supabase-multitenant/issues/120) | Phase 1 — hoist the API gateway into one shared gateway | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US2 |
 | [#121](https://github.com/supabase-multitenant/supabase-multitenant/issues/121) | Phase 2 — hoist the Supavisor pooler and imgproxy | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US3 |
 | [#125](https://github.com/supabase-multitenant/supabase-multitenant/issues/125) | Phase 5 — single points of failure + tenant-isolation suite | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US4 |
-| [#165](https://github.com/supabase-multitenant/supabase-multitenant/issues/165) | P0: tenant code can reach the shared gateway's Envoy admin API | open | security, platform | — | 010-shared-infrastructure-plane | US4 |
+| [#165](https://github.com/supabase-multitenant/supabase-multitenant/issues/165) | P0: tenant code can reach the shared gateway's Envoy admin API | closed | security, platform | — | 010-shared-infrastructure-plane | US4 |
 | [#122](https://github.com/supabase-multitenant/supabase-multitenant/issues/122) | Phase 3 — one Studio for all projects (highest isolation risk) | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US5 |
 | [#126](https://github.com/supabase-multitenant/supabase-multitenant/issues/126) | Feature: hibernate / pause a project (like Supabase Cloud), restore quickly | open | enhancement, ux, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
