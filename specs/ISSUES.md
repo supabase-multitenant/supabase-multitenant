@@ -5,7 +5,7 @@
 > labels and milestone come from GitHub. Specs are the source of truth for scope,
 > priority and done-ness; GitHub is the discussion and mirror layer.
 
-135 issues · 118 open · 17 closed · 13 specs. Regenerated on every push and issue change.
+135 issues · 116 open · 19 closed · 13 specs. Regenerated on every push and issue change.
 
 ## Built, still open on GitHub
 
@@ -50,13 +50,13 @@ owner after review; this list exists so it is not mistaken for a backlog.
 
 ## By spec
 
-### [`001-tech-debt-and-platform-bugs`](001-tech-debt-and-platform-bugs/spec.md) — 11 issues, 8 open
+### [`001-tech-debt-and-platform-bugs`](001-tech-debt-and-platform-bugs/spec.md) — 11 issues, 7 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
 | [#66](https://github.com/supabase-multitenant/supabase-multitenant/issues/66) | Bug: realtime container healthcheck reports unhealthy | open | bug | — | 001-tech-debt-and-platform-bugs | US1 |
 | [#161](https://github.com/supabase-multitenant/supabase-multitenant/issues/161) | P1: project status disagrees with reality — ghost active projects, one unhealthy rest | open |  | — | 001-tech-debt-and-platform-bugs | US1 |
-| [#163](https://github.com/supabase-multitenant/supabase-multitenant/issues/163) | P1: shared gateway's local-file storage backend rejects every upload (InvalidKey, 'must be a relative path') | open | bug, storage | — | 001-tech-debt-and-platform-bugs | US2 |
+| [#163](https://github.com/supabase-multitenant/supabase-multitenant/issues/163) | P1: shared gateway's local-file storage backend rejects every upload (InvalidKey, 'must be a relative path') | closed | bug, storage | — | 001-tech-debt-and-platform-bugs | US2 |
 | [#106](https://github.com/supabase-multitenant/supabase-multitenant/issues/106) | Bug: Coolify manual webhook answers 200 on a missing/invalid token, so pushes silently stop deploying | open | bug, platform | — | 001-tech-debt-and-platform-bugs | US3 |
 | [#108](https://github.com/supabase-multitenant/supabase-multitenant/issues/108) | Panel: deploy gap (Traefik re-discovery) + no audit log viewer | open | rbac, platform | — | 001-tech-debt-and-platform-bugs | US3 |
 | [#75](https://github.com/supabase-multitenant/supabase-multitenant/issues/75) | Bug: prisma db push crash-loops the panel when adding required columns to a non-empty table | open | bug, tech-debt | — | 001-tech-debt-and-platform-bugs | US4 |
@@ -202,7 +202,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#127](https://github.com/supabase-multitenant/supabase-multitenant/issues/127) | Feature: backup export (download artifact) + import (upload artifact) — the missing half of backup/restore | open | enhancement, security, platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US6 |
 | [#124](https://github.com/supabase-multitenant/supabase-multitenant/issues/124) | Phase 6 — migrate the existing four projects | open | platform | Shared infrastructure plane | 010-shared-infrastructure-plane | US7 |
 
-### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 17 issues, 14 open
+### [`011-supabase-cloud-parity`](011-supabase-cloud-parity/spec.md) — 17 issues, 13 open
 
 | # | Issue | State | Labels | Milestone | Spec | Story |
 |---|---|---|---|---|---|---|
@@ -215,7 +215,7 @@ owner after review; this list exists so it is not mistaken for a backlog.
 | [#109](https://github.com/supabase-multitenant/supabase-multitenant/issues/109) | Password reset: hashed single-use tokens + pages | closed |  | — | 011-supabase-cloud-parity | US3 |
 | [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147) | P1: auth email per project — SMTP, sender, templates | open | auth, feature | — | 011-supabase-cloud-parity | US3 |
 | [#155](https://github.com/supabase-multitenant/supabase-multitenant/issues/155) | P2: panel mail transport — invites and password resets by email | open | feature, panel | — | 011-supabase-cloud-parity | US3 |
-| [#148](https://github.com/supabase-multitenant/supabase-multitenant/issues/148) | P1: service opt-in per project — realtime, storage, functions — with live status | open | feature, lifecycle | — | 011-supabase-cloud-parity | US4 |
+| [#148](https://github.com/supabase-multitenant/supabase-multitenant/issues/148) | P1: service opt-in per project — realtime, storage, functions — with live status | closed | feature, lifecycle | — | 011-supabase-cloud-parity | US4 |
 | [#150](https://github.com/supabase-multitenant/supabase-multitenant/issues/150) | P1: backups — scheduled, downloadable, restorable | open | feature, backups | — | 011-supabase-cloud-parity | US5 |
 | [#160](https://github.com/supabase-multitenant/supabase-multitenant/issues/160) | P0: backups dump only the public schema — restoring loses every end user | closed | feature | — | 011-supabase-cloud-parity | US5 |
 | [#151](https://github.com/supabase-multitenant/supabase-multitenant/issues/151) | P1: logs — per-service, queryable from the panel | open | feature, observability | — | 011-supabase-cloud-parity | US6 |
