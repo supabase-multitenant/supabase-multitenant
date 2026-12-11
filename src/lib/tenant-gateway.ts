@@ -143,6 +143,10 @@ export function buildTenantRouterConfig(input: {
   publishedPort: number
   panelHost?: string
   panelPort?: number
+  /** The project's custom API domain (#152), routed to the same shared-gateway listener. */
+  customApiDomain?: string | null
+  /** The project's custom Studio domain, routed to the panel with the Studio gateway header. */
+  customStudioDomain?: string | null
 }): string {
   const { slug, baseDomain, publishedPort } = input
   const panelHost = input.panelHost ?? 'panel'
@@ -152,6 +156,38 @@ export function buildTenantRouterConfig(input: {
 
   const redirect = `${slug}-redirect`
   const studioHeader = `${slug}-studio-hdr`
+
+  // A custom API domain is an extra Host in front of the same tenant listener, so the Host header
+  // Envoy sees is the custom one. That listener only accepts it because the tenant's gateway input
+  // carries customDomains too (see tenantInputsFromProjects).
+  const apiCustom = input.customApiDomain
+    ? `
+    ${slug}-api-custom-http:
+      entryPoints: [http]
+      service: ${slug}-api
+      rule: Host(\`${input.customApiDomain}\`)
+      middlewares: [${redirect}]
+    ${slug}-api-custom-https:
+      entryPoints: [https]
+      service: ${slug}-api
+      rule: Host(\`${input.customApiDomain}\`)
+      tls: { certResolver: letsencrypt }`
+    : ''
+
+  const studioCustom = input.customStudioDomain
+    ? `
+    ${slug}-studio-custom-http:
+      entryPoints: [http]
+      service: ${slug}-panel
+      rule: Host(\`${input.customStudioDomain}\`)
+      middlewares: [${redirect}, ${studioHeader}]
+    ${slug}-studio-custom-https:
+      entryPoints: [https]
+      service: ${slug}-panel
+      rule: Host(\`${input.customStudioDomain}\`)
+      middlewares: [${studioHeader}]
+      tls: { certResolver: letsencrypt }`
+    : ''
 
   return `http:
   routers:
@@ -175,7 +211,7 @@ export function buildTenantRouterConfig(input: {
       service: ${slug}-panel
       rule: Host(\`${studioHost}\`)
       middlewares: [${studioHeader}]
-      tls: { certResolver: letsencrypt }
+      tls: { certResolver: letsencrypt }${apiCustom}${studioCustom}
   middlewares:
     ${redirect}: { redirectScheme: { scheme: https, permanent: true } }
     # A header, not addPrefix: the panel normalises the trailing slash and the browser would loop.

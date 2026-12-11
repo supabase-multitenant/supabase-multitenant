@@ -195,6 +195,8 @@ export async function writeTenantRouterFile(input: {
   baseDomain: string
   panelHost?: string
   panelPort?: number
+  customApiDomain?: string | null
+  customStudioDomain?: string | null
 }): Promise<string> {
   const dir = getTraefikDynamicPath()
   await fs.mkdir(dir, { recursive: true })
@@ -208,11 +210,16 @@ export async function writeTenantRouterFile(input: {
       publishedPort: input.slot.publishedPort,
       panelHost: input.panelHost,
       panelPort: input.panelPort,
+      customApiDomain: input.customApiDomain,
+      customStudioDomain: input.customStudioDomain,
     })
   )
 
   const { apiHost, studioHost } = tenantHosts(input.slug, input.baseDomain)
-  await pruneRouterFilesClaimingHosts([apiHost, studioHost], file)
+  const hosts = [apiHost, studioHost]
+  if (input.customApiDomain) hosts.push(input.customApiDomain)
+  if (input.customStudioDomain) hosts.push(input.customStudioDomain)
+  await pruneRouterFilesClaimingHosts(hosts, file)
 
   return file
 }

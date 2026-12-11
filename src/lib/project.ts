@@ -654,7 +654,13 @@ export async function deployProject(projectId: string) {
       } else {
         const slot = tenantSlot(slotNumber)
         const baseDomain = platformBaseDomainOrThrow()
-        await writeTenantRouterFile({ slug: project.slug, slot, baseDomain })
+        await writeTenantRouterFile({
+          slug: project.slug,
+          slot,
+          baseDomain,
+          customApiDomain: project.domain,
+          customStudioDomain: project.studioDomain,
+        })
         const synced = await registerTenantOnGateway(project.slug)
         // The cluster's `postgres` password can drift from the project's configuration — the cluster
         // keeps the one it was initialised with while the `.env` is rewritten — and then every Studio

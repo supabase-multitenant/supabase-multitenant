@@ -52,3 +52,5 @@ next-env.d.ts
 
 # Tool caches
 .pi/
+# Python bytecode from the scripts/ helpers
+scripts/__pycache__/

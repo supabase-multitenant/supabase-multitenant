@@ -182,20 +182,107 @@ export function getProjectPorts(envVars: Record<string, string>): { kongPort: nu
 
 /**
  * Check if a domain is properly pointed to this server (basic DNS check)
- * Returns true if the domain resolves to an IP that could be this server
+ * Returns true when the domain resolves to an IP that is also this platform's.
  */
 export async function verifyDomainDNS(domain: string): Promise<boolean> {
-  try {
-    // Use Node's DNS module for resolution
-    const dns = await import('dns').then(m => m.promises)
-    const addresses = await dns.resolve4(domain)
+  const result = await verifyDomain(domain)
+  return result.status === 'verified'
+}
 
-    // Domain resolves to at least one IP
-    return addresses.length > 0
+export type DomainStatus = 'none' | 'pending' | 'verified' | 'failed'
+
+export interface DomainCheck {
+  status: DomainStatus
+  /** What the domain currently resolves to. */
+  addresses: string[]
+  /** What it should resolve to: the platform's own public addresses. */
+  expected: string[]
+}
+
+/** The addresses this platform answers on: whatever the panel's host resolves to. */
+export async function platformAddresses(): Promise<string[]> {
+  const authUrl = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL
+  if (!authUrl) return []
+  try {
+    const host = new URL(authUrl).hostname
+    const dns = await import('dns').then((m) => m.promises)
+    return await dns.resolve4(host)
   } catch {
-    // DNS resolution failed
-    return false
+    return []
   }
+}
+
+/**
+ * Resolve a custom domain and compare it with the platform's addresses.
+ *
+ * `pending` means DNS has not propagated yet (the name does not resolve), `failed` means it
+ * resolves somewhere else, and `verified` means at least one address matches. This is what turns
+ * the boolean the UI used to show into a state a person can act on (#152).
+ */
+export async function verifyDomain(domain: string): Promise<DomainCheck> {
+  const expected = await platformAddresses()
+  let addresses: string[] = []
+  try {
+    const dns = await import('dns').then((m) => m.promises)
+    addresses = await dns.resolve4(domain)
+  } catch {
+    addresses = []
+  }
+
+  if (addresses.length === 0) return { status: 'pending', addresses, expected }
+  const matches = addresses.some((address) => expected.includes(address))
+  return { status: matches ? 'verified' : 'failed', addresses, expected }
+}
+
+export interface CertificateInfo {
+  issuer: string
+  subject: string
+  validTo: string
+  authorized: boolean
+}
+
+/**
+ * The certificate a visitor would actually receive, read from a TLS handshake.
+ *
+ * Traefik does not expose its ACME state over a local API worth depending on, and the certificate
+ * that matters is the one served on 443, so this is measured there. A handshake that fails (no
+ * certificate yet, or an intercepting proxy) returns null.
+ */
+export async function getCertificateInfo(
+  domain: string,
+  timeoutMs = 4000
+): Promise<CertificateInfo | null> {
+  const tls = await import('tls')
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (value: CertificateInfo | null) => {
+      if (done) return
+      done = true
+      resolve(value)
+      socket.destroy()
+    }
+    const socket = tls.connect(
+      { host: domain, servername: domain, port: 443, timeout: timeoutMs },
+      () => {
+        try {
+          const cert = socket.getPeerCertificate()
+          if (!cert || Object.keys(cert).length === 0) return finish(null)
+          const issuer = cert.issuer?.O ?? cert.issuer?.CN ?? ''
+          const subject = cert.subject?.CN ?? ''
+          finish({
+            issuer: Array.isArray(issuer) ? issuer.join(', ') : String(issuer),
+            subject: String(subject),
+            validTo: cert.valid_to ?? '',
+            authorized: socket.authorized,
+          })
+        } catch {
+          finish(null)
+        }
+      }
+    )
+    socket.on('error', () => finish(null))
+    socket.on('timeout', () => finish(null))
+  })
 }
 
 /**

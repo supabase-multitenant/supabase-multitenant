@@ -45,6 +45,8 @@ export interface ProjectForGateway {
   slug: string
   /** The project row's stored env vars, keyed by name. */
   env: Record<string, string>
+  /** The project's verified-free custom API domain, routed through the shared gateway (#152). */
+  domain?: string | null
 }
 
 /**
@@ -78,6 +80,7 @@ export function tenantInputsFromProjects(
       slug: project.slug,
       host,
       port: tenantSlot(slot).listenerPort,
+      customDomains: project.domain ? [project.domain] : [],
       secrets: { anonKey, serviceRoleKey, publicUrl: `https://${host}` },
     })
   }
@@ -89,13 +92,14 @@ export function tenantInputsFromProjects(
 export async function projectsForGateway(): Promise<ProjectForGateway[]> {
   const rows = await prisma.project.findMany({
     where: { status: { not: 'deleted' } },
-    select: { slug: true, envVars: { select: { key: true, value: true } } },
+    select: { slug: true, domain: true, envVars: { select: { key: true, value: true } } },
     orderBy: { createdAt: 'asc' },
   })
 
   return rows.map((row) => ({
     slug: row.slug,
     env: Object.fromEntries(row.envVars.map((v) => [v.key, v.value])),
+    domain: row.domain,
   }))
 }
 

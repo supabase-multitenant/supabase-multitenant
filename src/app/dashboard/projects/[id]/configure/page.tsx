@@ -119,6 +119,9 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
   // Domain configuration state
   const [domain, setDomain] = useState('')
   const [domainVerified, setDomainVerified] = useState(false)
+  const [domainStatus, setDomainStatus] = useState<'none' | 'pending' | 'verified' | 'failed'>('none')
+  const [expectedAddresses, setExpectedAddresses] = useState<string[]>([])
+  const [certificate, setCertificate] = useState<{ issuer: string; validTo: string } | null>(null)
   const [studioDomain, setStudioDomain] = useState('')
   const [studioDomainVerified, setStudioDomainVerified] = useState(false)
   const [domainLoading, setDomainLoading] = useState(false)
@@ -175,6 +178,9 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
           if (data.domain) {
             setDomain(data.domain)
             setDomainVerified(data.verified)
+            setDomainStatus(data.status ?? 'pending')
+            setExpectedAddresses(data.dns?.expected ?? [])
+            setCertificate(data.certificate ?? null)
           }
           if (data.studioDomain) {
             setStudioDomain(data.studioDomain)
@@ -320,6 +326,9 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
 
       if (response.ok) {
         setDomainVerified(data.verified)
+        setDomainStatus(data.status ?? 'pending')
+        setExpectedAddresses(data.expected ?? [])
+        setCertificate(data.certificate ?? null)
         setStudioDomainVerified(data.studioVerified)
         setDomainSuccess(data.message)
 
@@ -557,7 +566,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
                             ? 'bg-green-500/10 text-green-500 border border-green-500/20'
                             : 'bg-yellow-500/10 text-yellow-500 border border-yellow-500/20'
                             }`}>
-                            {domainVerified ? '✓' : '⏳'}
+                            {domainStatus === 'verified' ? '✓' : domainStatus === 'failed' ? '✗' : '⏳'}
                           </div>
                         )}
                       </div>
@@ -634,8 +643,17 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
 
                   {!domainVerified && domain && (
                     <div className="bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 px-4 py-3 rounded text-sm">
-                      <strong>DNS Not Verified:</strong> Make sure your domain&apos;s A record points to this server&apos;s IP address.
-                      DNS propagation can take up to 48 hours.
+                      <strong>{domainStatus === 'failed' ? 'DNS points elsewhere:' : 'DNS not visible yet:'}</strong>{' '}
+                      point an A record for <span className="font-mono">{domain}</span> at{' '}
+                      <span className="font-mono">{expectedAddresses.join(', ') || 'this server\'s public IP'}</span>.
+                      Reload this page once the record propagates; it turns verified on its own.
+                    </div>
+                  )}
+
+                  {domainVerified && certificate && (
+                    <div className="bg-green-500/10 border border-green-500/20 text-green-300 px-4 py-3 rounded text-sm">
+                      <strong>Certificate:</strong> issued by {certificate.issuer}, valid until{' '}
+                      {new Date(certificate.validTo).toLocaleDateString()}.
                     </div>
                   )}
 

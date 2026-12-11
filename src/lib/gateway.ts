@@ -85,6 +85,12 @@ export interface TenantGatewayInput {
    */
   internalAuthorities?: string[]
   /**
+   * Extra public hostnames the tenant answers on, beyond its platform host: the project's custom
+   * API domain (#152). Traefik already routes the domain to this tenant's gateway port; without
+   * these the tenant's Envoy listener would reject the Host header after the TLS hop.
+   */
+  customDomains?: string[]
+  /**
    * The listener port this tenant already owns, if it has one.
    *
    * Ports otherwise default to `basePort + index`, which is fine for a fixed list but wrong for a
@@ -551,6 +557,7 @@ export function buildSharedListener(
     const extraDomains = [
       ...(tenant.internalHost ? [`${tenant.internalHost}:${port}`] : []),
       ...(tenant.internalAuthorities ?? []),
+      ...(tenant.customDomains ?? []),
     ]
     fragment = restrictVirtualHostDomains(fragment, tenant.host, extraDomains)
 

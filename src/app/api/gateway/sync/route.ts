@@ -55,6 +55,7 @@ export async function POST() {
           slug: project.slug,
           slot: tenantSlot(slot),
           baseDomain,
+          customApiDomain: project.domain,
         })
         routers.push({ slug: project.slug, file })
       } catch (error) {
