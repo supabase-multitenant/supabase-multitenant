@@ -403,6 +403,28 @@ def main() -> int:
                        status == 200 and again == 200, f'restore HTTP {status}, sign-in HTTP {again}')
             sh(f"rm -f {local} {local}.bad {local}.hdr")
 
+        # 8b. key rotation (#153): both halves asserted on the live host. Rotation replaces the
+        # JWT secret too, so the old anon key must be rejected and the new one must work.
+        status, body = call(args.panel, 'POST', f'/api/projects/{project_id}/keys/rotate', token,
+                            timeout=300)
+        rotated = status == 200 and isinstance(body, dict) and body.get('ok')
+        record('rotates the project API keys and JWT secret', bool(rotated), f'HTTP {status}')
+
+        if rotated:
+            old_status, _b = public_call(
+                'GET', f'{api_url}/rest/v1/e2e_items?select=id&limit=1',
+                headers={'apikey': anon, 'Authorization': f'Bearer {anon}'})
+            record('the old anon key is rejected', old_status == 401, f'HTTP {old_status}')
+
+            status, fresh = call(args.panel, 'GET', f'/api/projects/{project_id}/credentials', token)
+            new_anon = fresh['api']['anonKey'] if status == 200 and isinstance(fresh, dict) else ''
+            new_status, _b = public_call(
+                'GET', f'{api_url}/rest/v1/e2e_items?select=id&limit=1',
+                headers={'apikey': new_anon, 'Authorization': f'Bearer {new_anon}'})
+            record('the new anon key works and differs from the old one',
+                   new_status == 200 and new_anon and new_anon != anon,
+                   f'HTTP {new_status}')
+
         # 9. teardown: the project, then the organization
         if args.keep:
             print(f'\n  --keep: leaving {project_slug} and {context.get("organization")} in place')

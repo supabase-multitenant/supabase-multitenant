@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   KEY_LIFETIME_SECONDS,
+  generateJwtSecret,
   mintProjectKey,
   mintProjectKeys,
   readKeyRole,
@@ -95,5 +96,15 @@ describe('mintProjectKeys', () => {
     expect(readKeyRole(anonKey)).toBe('anon')
     expect(readKeyRole(serviceRoleKey)).toBe('service_role')
     expect(anonKey).not.toBe(serviceRoleKey)
+  })
+})
+
+describe('generateJwtSecret', () => {
+  it('is long, url-safe and different every time', () => {
+    const a = generateJwtSecret()
+    const b = generateJwtSecret()
+    expect(a.length).toBeGreaterThanOrEqual(64)
+    expect(a).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect(a).not.toBe(b)
   })
 })

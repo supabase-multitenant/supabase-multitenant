@@ -19,7 +19,7 @@
  * and that assertion is what would have caught the placeholder.
  */
 
-import { createHmac } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 
 export type SupabaseRole = 'anon' | 'service_role'
 
@@ -87,6 +87,16 @@ export function readKeyRole(token: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * A fresh secret for a project, from a cryptographic source.
+ *
+ * Rotation needs this: a secret guessed or repeated across projects makes every key forged with it
+ * valid everywhere that secret is used. 48 random bytes encoded as base64url give 64 characters.
+ */
+export function generateJwtSecret(): string {
+  return randomBytes(48).toString('base64url')
 }
 
 /**

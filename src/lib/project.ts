@@ -34,7 +34,7 @@ import {
   namespaceContainerNames,
 } from './compose'
 import { serializeEnvFile, validateFunctionSecrets } from './function-secrets'
-import { mintProjectKeys } from './supabase-jwt'
+import { generateJwtSecret, mintProjectKeys } from './supabase-jwt'
 
 const execAsync = promisify(exec)
 
@@ -288,7 +288,7 @@ export async function createProject(
     // The JWT secret must exist BEFORE the keys, because the keys are signed with it and every
     // service verifies them against it. Generating the two independently is what left every project
     // with unusable API keys.
-    const jwtSecret = generateRandomString(64)
+    const jwtSecret = generateJwtSecret()
     const { anonKey, serviceRoleKey } = mintProjectKeys(jwtSecret, {
       now: Math.floor(timestamp / 1000),
     })

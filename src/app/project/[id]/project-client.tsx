@@ -5,7 +5,7 @@ import { ProjectUsage } from '@/components/project-usage'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Check, Copy, Database, ExternalLink, Eye, EyeOff, Loader2, Pause, Play, RotateCcw, Save, Settings, Trash2, ShieldCheck, Users, Download, Upload } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Database, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Pause, Play, RotateCcw, Save, Settings, Trash2, ShieldCheck, Users, Download, Upload } from 'lucide-react'
 
 type Project = {
   id: string
@@ -78,6 +78,7 @@ export function ProjectClient({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
+  const [confirmRotate, setConfirmRotate] = useState(false)
 
   const studioHref = project.studioDomain
     ? `https://${project.studioDomain}`
@@ -97,6 +98,25 @@ export function ProjectClient({
       router.refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Deploy failed.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function rotateKeys() {
+    setBusy('rotate')
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await fetch(`/api/projects/${project.id}/keys/rotate`, { method: 'POST' })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Key rotation failed.')
+      setConfirmRotate(false)
+      setNotice(json.note ?? 'Keys rotated. Clients must use the new keys.')
+      setRevealed({})
+      router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Key rotation failed.')
     } finally {
       setBusy(null)
     }
@@ -394,6 +414,49 @@ export function ProjectClient({
                 </div>
               </div>
             ))}
+
+            {can('project:deploy') && (
+              <div className="rounded-md border border-border p-3">
+                {confirmRotate ? (
+                  <div className="space-y-2">
+                    <p className="flex items-start gap-2 text-xs text-amber-400">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      Rotating replaces the keys and the JWT secret. Every signed-in end user is
+                      signed out, and every client using the old keys stops working until it is updated.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={rotateKeys}
+                        disabled={busy === 'rotate'}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-destructive px-2.5 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-60"
+                      >
+                        {busy === 'rotate' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+                        Rotate now
+                      </button>
+                      <button
+                        onClick={() => setConfirmRotate(false)}
+                        disabled={busy === 'rotate'}
+                        className="rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-accent disabled:opacity-60"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs text-muted-foreground">
+                      Replaces the anon and service_role keys and the JWT secret, then refreshes the gateway.
+                    </p>
+                    <button
+                      onClick={() => setConfirmRotate(true)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-accent"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" /> Rotate keys
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {studioHref && can('db:inspect') && (
               <a
