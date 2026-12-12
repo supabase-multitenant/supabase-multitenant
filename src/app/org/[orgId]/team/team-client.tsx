@@ -1,8 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
-import { AlertTriangle, Check, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, Check, Loader2, Pencil, Plus, Search, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react'
 
 import { PERMISSION_CATALOG, hasPermission, permissionsByGroup, type Permission } from '@/lib/authz'
 
@@ -57,6 +56,8 @@ export function TeamClient({
   viewerIsOwner: boolean
 }) {
   const [members, setMembers] = useState<Member[]>([])
+  const [memberQuery, setMemberQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
   const [owner, setOwner] = useState<Member | null>(null)
   const [roles, setRoles] = useState<CustomRole[]>([])
   const [invitations, setInvitations] = useState<Invitation[]>([])
@@ -281,6 +282,30 @@ export function TeamClient({
     })
   }
 
+  const roleOptions = useMemo(() => {
+    const options = [{ value: 'owner', label: 'Owner' }]
+    const seen = new Set(['owner'])
+    for (const member of members) {
+      const value = member.customRole ? `custom:${member.customRole.id}` : member.role
+      if (seen.has(value)) continue
+      seen.add(value)
+      options.push({ value, label: member.customRole ? member.customRole.name : member.roleLabel })
+    }
+    return options
+  }, [members])
+
+  const memberKey = (member: Member) => (member.customRole ? `custom:${member.customRole.id}` : member.role)
+  const matches = (haystack: string[]) =>
+    memberQuery.trim() === '' ||
+    haystack.some((value) => value.toLowerCase().includes(memberQuery.trim().toLowerCase()))
+
+  const visibleMembers = members.filter(
+    (member) => matches([member.email, member.name ?? '', member.roleLabel]) && (roleFilter === '' || memberKey(member) === roleFilter),
+  )
+  const showOwner = owner
+    ? matches([owner.email, owner.name ?? '', 'owner']) && (roleFilter === '' || roleFilter === 'owner')
+    : false
+
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <div className="mb-6 flex items-center justify-between gap-4">
@@ -290,12 +315,6 @@ export function TeamClient({
             Who can do what in <span className="font-medium text-foreground">{org.name}</span>.
           </p>
         </div>
-        <nav className="flex items-center gap-2 text-sm">
-          <Link href={`/org/${org.id}`} className="rounded-md border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground">
-            Projects
-          </Link>
-          <span className="rounded-md border border-border bg-accent px-3 py-1.5 font-medium text-foreground">Team</span>
-        </nav>
       </div>
 
       {error && (
@@ -320,13 +339,38 @@ export function TeamClient({
           <span className="text-xs text-muted-foreground">{members.length + (owner ? 1 : 0)} total</span>
         </header>
 
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={memberQuery}
+              onChange={(event) => setMemberQuery(event.target.value)}
+              placeholder="Search by email or name"
+              className="w-full rounded-md border border-border bg-background py-2 pl-9 pr-3 text-sm text-foreground"
+            />
+          </div>
+          <select
+            aria-label="Filter by role"
+            value={roleFilter}
+            onChange={(event) => setRoleFilter(event.target.value)}
+            className="rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+          >
+            <option value="">All roles</option>
+            {roleOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {loading ? (
           <div className="flex items-center gap-2 px-5 py-8 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading members…
           </div>
         ) : (
           <div className="divide-y divide-border">
-            {owner && (
+            {owner && showOwner && (
               <div className="flex flex-wrap items-center gap-3 px-5 py-4">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-foreground">{owner.email}</div>
@@ -340,7 +384,7 @@ export function TeamClient({
               </div>
             )}
 
-            {members.map((member) => (
+            {visibleMembers.map((member) => (
               <div key={member.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-foreground">{member.email}</div>
@@ -397,6 +441,11 @@ export function TeamClient({
             {members.length === 0 && (
               <p className="px-5 py-6 text-sm text-muted-foreground">
                 Just you so far. Add a teammate below, or create a custom role first.
+              </p>
+            )}
+            {members.length > 0 && visibleMembers.length === 0 && !showOwner && (
+              <p className="px-5 py-6 text-sm text-muted-foreground">
+                No members match the current search and role filter.
               </p>
             )}
           </div>
