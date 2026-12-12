@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Github, Plus, Search, Users } from 'lucide-react'
+import { Github, LayoutGrid, List, Plus, Search, Users } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,7 @@ import {
 import { Field, Select } from '@/components/form-controls'
 import { OrgSidebar } from '@/components/org-sidebar'
 
-export type ProjectRow = { id: string; name: string; region: string; status: string }
+export type ProjectRow = { id: string; name: string; region: string; status: string; createdAt: string }
 
 function statusLabel(status: string) {
   if (status === 'paused') return 'Project is paused'
@@ -39,6 +39,9 @@ export function OrgProjects({
   const router = useRouter()
   const [projects, setProjects] = useState<ProjectRow[]>(initial)
   const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [sort, setSort] = useState<'name' | 'created'>('created')
+  const [view, setView] = useState<'grid' | 'list'>('grid')
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -47,10 +50,23 @@ export function OrgProjects({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const filtered = useMemo(
-    () => projects.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())),
-    [projects, query],
+  const statuses = useMemo(
+    () => Array.from(new Set(projects.map((project) => project.status))).sort(),
+    [projects],
   )
+
+  const filtered = useMemo(() => {
+    const rows = projects.filter(
+      (project) =>
+        project.name.toLowerCase().includes(query.toLowerCase()) &&
+        (statusFilter === '' || project.status === statusFilter),
+    )
+    return rows.sort((left, right) =>
+      sort === 'name'
+        ? left.name.localeCompare(right.name)
+        : right.createdAt.localeCompare(left.createdAt),
+    )
+  }, [projects, query, statusFilter, sort])
 
   async function create() {
     if (!name.trim() || busy) return
@@ -79,6 +95,7 @@ export function OrgProjects({
           name: data.project.name,
           region: data.project.region ?? '',
           status: data.project.status ?? 'provisioning',
+          createdAt: data.project.createdAt ?? new Date().toISOString(),
         },
         ...prev,
       ])
@@ -112,6 +129,48 @@ export function OrgProjects({
                   className="w-full rounded-md border border-input bg-surface py-2 pl-9 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/25"
                 />
               </div>
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="rounded-md border border-input bg-surface px-2.5 py-2 text-sm text-foreground outline-none focus:border-brand"
+              >
+                <option value="">All statuses</option>
+                {statuses.map((status) => (
+                  <option key={status} value={status}>
+                    {statusLabel(status)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Sort projects"
+                value={sort}
+                onChange={(event) => setSort(event.target.value as 'name' | 'created')}
+                className="rounded-md border border-input bg-surface px-2.5 py-2 text-sm text-foreground outline-none focus:border-brand"
+              >
+                <option value="created">Newest first</option>
+                <option value="name">Name A–Z</option>
+              </select>
+              <div className="flex rounded-md border border-border">
+                <button
+                  type="button"
+                  aria-label="Grid view"
+                  aria-pressed={view === 'grid'}
+                  onClick={() => setView('grid')}
+                  className={`rounded-l-md p-2 ${view === 'grid' ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="List view"
+                  aria-pressed={view === 'list'}
+                  onClick={() => setView('list')}
+                  className={`rounded-r-md border-l border-border p-2 ${view === 'list' ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+                >
+                  <List className="h-4 w-4" />
+                </button>
+              </div>
               <button
                 onClick={() => setOpen(true)}
                 className="inline-flex items-center gap-2 rounded-md bg-brand px-3.5 py-2 text-sm font-medium text-brand-foreground transition-opacity hover:opacity-90"
@@ -120,6 +179,7 @@ export function OrgProjects({
               </button>
             </div>
 
+            {view === 'grid' ? (
             <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {filtered.map((p) => (
                 <Link
@@ -156,6 +216,46 @@ export function OrgProjects({
                 </p>
               ) : null}
             </div>
+            ) : (
+              <div className="mt-6 overflow-hidden rounded-lg border border-border bg-surface">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-muted text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-2.5">Project</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">Created</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filtered.map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-3">
+                          <Link href={`/project/${p.id}`} className="text-foreground hover:underline">
+                            {p.name}
+                          </Link>
+                          <div className="text-xs text-muted-foreground">
+                            Self-hosted{p.region ? ` · ${p.region}` : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{statusLabel(p.status)}</td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          {new Date(p.createdAt).toLocaleDateString()}
+                        </td>
+                      </tr>
+                    ))}
+                    {filtered.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                          {projects.length === 0
+                            ? 'No projects yet — create your first one.'
+                            : 'No projects match the current filter.'}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           <aside>

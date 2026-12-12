@@ -43,6 +43,7 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
           name: p.name,
           region: p.region ?? '',
           status: displayStatus(p.status, runtime?.[p.slug]),
+          createdAt: p.createdAt.toISOString(),
         }))}
       />
     </div>
