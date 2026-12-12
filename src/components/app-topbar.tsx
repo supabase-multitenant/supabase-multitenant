@@ -3,8 +3,9 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { signOut } from 'next-auth/react'
-import { HelpCircle, Search } from 'lucide-react'
+import { HelpCircle } from 'lucide-react'
 import { BrandMark } from './brand'
+import { AppSearch } from './app-search'
 import { ThemeToggle } from './theme-toggle'
 import {
   DropdownMenu,
@@ -64,11 +65,7 @@ export function AppTopbar({ crumbs, user }: { crumbs: Crumb[]; user?: TopbarUser
           >
             Feedback
           </Link>
-          <div className="hidden items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-sm text-muted-foreground md:flex">
-            <Search className="h-3.5 w-3.5" />
-            <span>Search...</span>
-            <kbd className="ml-6 font-mono text-[11px]">⌘K</kbd>
-          </div>
+          <AppSearch />
           <ThemeToggle />
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground">
             <HelpCircle className="h-4 w-4" />
