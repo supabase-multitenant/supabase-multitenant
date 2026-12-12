@@ -86,7 +86,7 @@ export default async function OrgUsagePage({ params }: { params: Promise<{ orgId
         user={user}
       />
       <div className="flex">
-        <OrgSidebar orgId={org.id} active="usage" />
+        <OrgSidebar orgId={org.id} active="usage" permissions={access.permissions} />
         <main className="min-w-0 flex-1 px-6 py-10">
           <h1 className="text-2xl font-semibold text-foreground">Usage</h1>
           <p className="mt-1 text-sm text-muted-foreground">

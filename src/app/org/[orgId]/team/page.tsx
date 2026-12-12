@@ -33,7 +33,7 @@ export default async function OrgTeamPage({ params }: { params: Promise<{ orgId:
         user={user}
       />
       <div className="flex">
-        <OrgSidebar orgId={org.id} active="team" />
+        <OrgSidebar orgId={org.id} active="team" permissions={access.permissions} />
         <main className="min-w-0 flex-1">
           <TeamClient
             org={{ id: org.id, name: org.name }}

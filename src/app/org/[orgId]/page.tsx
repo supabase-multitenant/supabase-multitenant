@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { AppTopbar } from '@/components/app-topbar'
 import { getSessionUser } from '@/lib/auth'
+import { loadOrgAccess } from '@/lib/access'
 import { prisma } from '@/lib/db'
 import { displayStatus } from '@/lib/runtime-state'
 import { liveRuntimeStates } from '@/lib/runtime-state-live'
@@ -22,6 +23,9 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
   })
   if (!org) notFound()
 
+  const access = await loadOrgAccess(user.id, orgId)
+  if (!access) notFound()
+
   // The row says what the project should be; the containers say what it is (#161).
   const runtime = await liveRuntimeStates(org.projects.map((p) => p.slug))
 
@@ -36,6 +40,7 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
       />
       <OrgProjects
         org={{ id: org.id, name: org.name }}
+        permissions={access.permissions}
         // +1 for the owner, who is not a membership row.
         memberCount={org._count.members + 1}
         initial={org.projects.map((p) => ({
