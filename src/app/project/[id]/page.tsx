@@ -7,6 +7,8 @@ import { loadOrgAccess, type OrgAccess } from '@/lib/access'
 import { prisma } from '@/lib/db'
 import { listBackups } from '@/lib/backup'
 import { ProjectClient } from './project-client'
+import { displayStatus } from '@/lib/runtime-state'
+import { liveRuntimeStates } from '@/lib/runtime-state-live'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,6 +68,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         select: { id: true, name: true },
       })
     : null
+
+  // The row says what the project should be; the containers say what it is (#161).
+  const runtime = await liveRuntimeStates([project.slug])
 
   // Each section is fetched only if the caller may see it at all.
   const backups = can('backup:read') ? await listBackups(id) : []
@@ -140,7 +145,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           name: project.name,
           slug: project.slug,
           description: project.description,
-          status: project.status,
+          status: displayStatus(project.status, runtime?.[project.slug]),
           region: project.region,
           domain: project.domain,
           domainVerified: project.domainVerified,

@@ -1,10 +1,11 @@
 'use client'
 
+import { ProjectConnect } from '@/components/project-connect'
 import { ProjectFunctions } from '@/components/project-functions'
 import { ProjectServices, ProjectStorage } from '@/components/project-storage'
 import { ProjectLogs } from '@/components/project-logs'
 import { ProjectUsage } from '@/components/project-usage'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Check, Copy, Database, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Pause, Play, RotateCcw, Save, Settings, Trash2, ShieldCheck, Users, Download, Upload } from 'lucide-react'
@@ -39,6 +40,26 @@ const STATUS_TONE: Record<string, string> = {
   stopped: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30',
   error: 'bg-destructive/15 text-destructive border-destructive/40',
 }
+
+const SECTIONS = [
+  ['overview', 'Project overview'],
+  ['backups', 'Backups'],
+  ['storage', 'Storage'],
+  ['functions', 'Edge Functions'],
+  ['logs', 'Logs'],
+  ['reports', 'Reports'],
+  ['settings', 'Project settings'],
+] as const
+
+type Section = (typeof SECTIONS)[number][0]
+
+/** Pages of the project's own Studio, linked from the sidebar as the cloud dashboard does. */
+const STUDIO_PAGES = [
+  ['editor', 'Table Editor'],
+  ['sql', 'SQL Editor'],
+  ['database/tables', 'Database'],
+  ['auth/users', 'Authentication'],
+] as const
 
 function humanBytes(value: number | string | null): string {
   if (value === null || value === undefined) return '—'
@@ -81,6 +102,25 @@ export function ProjectClient({
   const [notice, setNotice] = useState<string | null>(null)
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [confirmRotate, setConfirmRotate] = useState(false)
+  const [section, setSection] = useState<Section>('overview')
+
+  // The section lives in the URL, so a reload or a shared link lands in the same place.
+  useEffect(() => {
+    const read = () => {
+      const id = window.location.hash.slice(1)
+      setSection(SECTIONS.some(([known]) => known === id) ? (id as Section) : 'overview')
+    }
+    read()
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
+  }, [])
+
+  const visible = SECTIONS.filter(([id]) => {
+    if (id === 'backups') return can('backup:read')
+    if (id === 'functions' || id === 'logs') return can('project:deploy')
+    if (id === 'reports') return can('analytics:read')
+    return true
+  })
 
   const studioHref = project.studioDomain
     ? `https://${project.studioDomain}`
@@ -253,7 +293,43 @@ export function ProjectClient({
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8 md:flex-row">
+      <nav className="shrink-0 md:w-48">
+        <ul className="flex flex-wrap gap-1 md:flex-col">
+          {visible.map(([id, label]) => (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                className={`block rounded-md px-3 py-1.5 text-sm ${
+                  section === id ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+          {studioHref && can('db:inspect') && (
+            <>
+              <li className="w-full px-3 pt-4 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Studio
+              </li>
+              {STUDIO_PAGES.map(([path, label]) => (
+                <li key={path}>
+                  <a
+                    href={`${studioHref.replace(/\/$/, '')}/project/default/${path}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+                  >
+                    {label} <ExternalLink className="h-3 w-3" />
+                  </a>
+                </li>
+              ))}
+            </>
+          )}
+        </ul>
+      </nav>
+      <main className="min-w-0 flex-1">
       {/* header */}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -275,6 +351,9 @@ export function ProjectClient({
           <p className="mt-0.5 font-mono text-xs text-muted-foreground">{project.slug}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {can('env:read') && (
+            <ProjectConnect apiUrl={publicUrl} anonKey={keys.find((k) => k.key === 'ANON_KEY')?.value ?? null} />
+          )}
           {organization && (
             <Link
               href={`/org/${organization.id}/team`}
@@ -282,57 +361,6 @@ export function ProjectClient({
             >
               <Users className="h-4 w-4" /> Team
             </Link>
-          )}
-          {can('project:update') && (
-            <Link
-              href={`/dashboard/projects/${project.id}/configure`}
-              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent"
-            >
-              <Settings className="h-4 w-4" /> Configure
-            </Link>
-          )}
-          {can('project:deploy') && project.status !== 'paused' && (
-            <button
-              onClick={() => void pause()}
-              disabled={busy === 'pause'}
-              title="Stop the containers but keep every volume — resume any time"
-              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
-            >
-              {busy === 'pause' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pause className="h-4 w-4" />}
-              Pause
-            </button>
-          )}
-          {can('project:deploy') && project.status === 'paused' && (
-            <button
-              onClick={() => void resume()}
-              disabled={busy === 'resume'}
-              title="Start the existing containers again — not a rebuild"
-              className="flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
-            >
-              {busy === 'resume' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              Resume
-            </button>
-          )}
-          {can('project:deploy') && (
-            <button
-              onClick={() => void deploy()}
-              disabled={busy === 'deploy'}
-              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
-            >
-              {busy === 'deploy' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-              Redeploy
-            </button>
-          )}
-          {can('project:delete') && (
-            <button
-              onClick={() => void nuke()}
-              disabled={busy === 'nuke'}
-              title="Delete the project, its volumes, its backups and its data. Cannot be undone."
-              className="flex items-center gap-2 rounded-md border border-destructive/40 px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 disabled:opacity-50"
-            >
-              {busy === 'nuke' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              Delete
-            </button>
           )}
         </div>
       </div>
@@ -350,8 +378,29 @@ export function ProjectClient({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* connection */}
+      {section === 'overview' && (
+        <div className="mb-6 grid gap-3 sm:grid-cols-3">
+          {[
+            ['Status', project.status],
+            [
+              'Last backup',
+              !can('backup:read')
+                ? 'Not visible to your role'
+                : backups[0]
+                  ? new Date(backups[0].createdAt).toLocaleString()
+                  : 'No backups yet',
+            ],
+            ['Hosting', 'Self-hosted'],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl border border-border bg-card px-4 py-3">
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+              <div className="mt-1 text-sm text-foreground">{value}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {section === 'overview' && (
         <section className="rounded-xl border border-border bg-card">
           <header className="border-b border-border px-5 py-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -477,8 +526,9 @@ export function ProjectClient({
             )}
           </div>
         </section>
+      )}
 
-        {/* backups */}
+      {section === 'backups' && (
         <section className="rounded-xl border border-border bg-card">
           <header className="flex items-center justify-between border-b border-border px-5 py-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Backups</h2>
@@ -556,21 +606,85 @@ export function ProjectClient({
             </div>
           )}
         </section>
-      </div>
+      )}
 
-      {can('analytics:read') && <ProjectUsage projectId={project.id} />}
+      {section === 'reports' && can('analytics:read') && <ProjectUsage projectId={project.id} />}
+      {section === 'storage' && <ProjectStorage projectId={project.id} canDeploy={can('project:deploy')} />}
+      {section === 'functions' && can('project:deploy') && (
+        <ProjectFunctions projectId={project.id} apiUrl={publicUrl} />
+      )}
+      {section === 'logs' && can('project:deploy') && <ProjectLogs projectId={project.id} />}
 
-      <ProjectServices projectId={project.id} canDeploy={can('project:deploy')} />
-      <ProjectStorage projectId={project.id} canDeploy={can('project:deploy')} />
-      {can('project:deploy') && <ProjectFunctions projectId={project.id} apiUrl={publicUrl} />}
-      {can('project:deploy') && <ProjectLogs projectId={project.id} />}
+      {section === 'settings' && (
+        <>
+          <section className="rounded-xl border border-border bg-card px-5 py-4">
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">General</h2>
+            <p className="mb-3 font-mono text-xs text-muted-foreground">{project.slug}</p>
+            <div className="flex flex-wrap items-center gap-2">
+          {can('project:update') && (
+            <Link
+              href={`/dashboard/projects/${project.id}/configure`}
+              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent"
+            >
+              <Settings className="h-4 w-4" /> Configure
+            </Link>
+          )}
+          {can('project:deploy') && project.status !== 'paused' && (
+            <button
+              onClick={() => void pause()}
+              disabled={busy === 'pause'}
+              title="Stop the containers but keep every volume — resume any time"
+              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+            >
+              {busy === 'pause' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pause className="h-4 w-4" />}
+              Pause
+            </button>
+          )}
+          {can('project:deploy') && project.status === 'paused' && (
+            <button
+              onClick={() => void resume()}
+              disabled={busy === 'resume'}
+              title="Start the existing containers again — not a rebuild"
+              className="flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            >
+              {busy === 'resume' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+              Resume
+            </button>
+          )}
+          {can('project:deploy') && (
+            <button
+              onClick={() => void deploy()}
+              disabled={busy === 'deploy'}
+              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+            >
+              {busy === 'deploy' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+              Redeploy
+            </button>
+          )}
+          {can('project:delete') && (
+            <button
+              onClick={() => void nuke()}
+              disabled={busy === 'nuke'}
+              title="Delete the project, its volumes, its backups and its data. Cannot be undone."
+              className="flex items-center gap-2 rounded-md border border-destructive/40 px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 disabled:opacity-50"
+            >
+              {busy === 'nuke' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              Delete
+            </button>
+          )}
+            </div>
+          </section>
+          <ProjectServices projectId={project.id} canDeploy={can('project:deploy')} />
+        </>
+      )}
 
-      {project.description && (
+      {section === 'overview' && project.description && (
         <section className="mt-6 rounded-xl border border-border bg-card px-5 py-4">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">About</h2>
           <p className="text-sm text-foreground">{project.description}</p>
         </section>
       )}
-    </main>
+      </main>
+    </div>
   )
 }
