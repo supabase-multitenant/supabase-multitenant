@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AppTopbar } from '@/components/app-topbar'
 import { getSessionUser } from '@/lib/auth'
 import { ORG_PERMISSIONS, hasPermission, type Permission } from '@/lib/authz'
+import { readProjectRequestActivity, type RequestActivity } from '@/lib/project-requests'
 import { loadOrgAccess, type OrgAccess } from '@/lib/access'
 import { prisma } from '@/lib/db'
 import { listBackups } from '@/lib/backup'
@@ -61,6 +62,16 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
   const permissions = access.permissions
   const can = (permission: Permission) => hasPermission(permissions, permission)
+
+  // Request activity comes from service logs and needs analytics:read, like the usage API.
+  let requestActivity: RequestActivity | null = null
+  if (can('analytics:read')) {
+    try {
+      requestActivity = await readProjectRequestActivity(project.slug)
+    } catch (error) {
+      console.error(`Request activity: could not read logs for ${project.slug}:`, error)
+    }
+  }
 
   const organization = project.organizationId
     ? await prisma.organization.findUnique({
@@ -154,6 +165,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         }}
         organization={organization}
         permissions={permissions as string[]}
+        requestActivity={requestActivity}
         studioBaseUrl={panelHost ? `https://${panelHost}` : null}
         publicUrl={publicUrl}
         internalUrl={internalUrl}

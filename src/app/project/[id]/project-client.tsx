@@ -1,6 +1,8 @@
 'use client'
 
 import { ProjectConnect } from '@/components/project-connect'
+import { RequestActivityChart } from '@/components/request-activity'
+import type { RequestActivity } from '@/lib/project-requests'
 import { ProjectFunctions } from '@/components/project-functions'
 import { ProjectServices, ProjectStorage } from '@/components/project-storage'
 import { ProjectLogs } from '@/components/project-logs'
@@ -79,6 +81,7 @@ export function ProjectClient({
   project,
   organization,
   permissions,
+  requestActivity,
   studioBaseUrl,
   publicUrl,
   internalUrl,
@@ -88,6 +91,7 @@ export function ProjectClient({
   project: Project
   organization: { id: string; name: string } | null
   permissions: string[]
+  requestActivity: RequestActivity | null
   studioBaseUrl: string | null
   publicUrl: string | null
   internalUrl: string | null
@@ -527,6 +531,10 @@ export function ProjectClient({
           </div>
         </section>
       )}
+
+      {section === 'overview' && can('analytics:read') && requestActivity ? (
+        <RequestActivityChart activity={requestActivity} />
+      ) : null}
 
       {section === 'backups' && (
         <section className="rounded-xl border border-border bg-card">
