@@ -50,7 +50,8 @@ export default async function OrgUsagePage({ params }: { params: Promise<{ orgId
   if (!org) notFound()
 
   const access = await loadOrgAccess(user.id, orgId)
-  if (!access) notFound()
+  // The same permission that guards one project's usage guards the whole organization's.
+  if (!access?.permissions.includes('analytics:read')) notFound()
 
   const slugs = org.projects.map((project) => project.slug)
   const rows: Array<{ project: { id: string; name: string; slug: string }; usage: ProjectUsage | null }> =
