@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 
 import { AppTopbar } from '@/components/app-topbar'
+import { OrgSidebar } from '@/components/org-sidebar'
 import { loadOrgAccess } from '@/lib/access'
 import { getSessionUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/authz'
@@ -36,9 +37,12 @@ export default async function OrgAuditPage({
     return (
       <div className="min-h-screen bg-background">
         <AppTopbar crumbs={crumbs} user={user} />
-        <main className="mx-auto max-w-5xl px-6 py-10 text-sm text-muted-foreground">
-          Your role in this organization cannot view the audit log.
-        </main>
+        <div className="flex">
+          <OrgSidebar orgId={org.id} active="audit" />
+          <main className="flex-1 px-6 py-10 text-sm text-muted-foreground">
+            Your role in this organization cannot view the audit log.
+          </main>
+        </div>
       </div>
     )
   }
@@ -60,7 +64,9 @@ export default async function OrgAuditPage({
   return (
     <div className="min-h-screen bg-background">
       <AppTopbar crumbs={crumbs} user={user} />
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <div className="flex">
+        <OrgSidebar orgId={org.id} active="audit" />
+        <main className="min-w-0 flex-1 px-6 py-8">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-foreground">Audit log</h1>
@@ -121,7 +127,8 @@ export default async function OrgAuditPage({
             Older entries →
           </a>
         )}
-      </main>
+        </main>
+      </div>
     </div>
   )
 }

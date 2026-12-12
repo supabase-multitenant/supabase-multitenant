@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { AppTopbar } from '@/components/app-topbar'
+import { OrgSidebar } from '@/components/org-sidebar'
 import { getSessionUser } from '@/lib/auth'
 import { loadOrgAccess } from '@/lib/access'
 import { prisma } from '@/lib/db'
@@ -31,11 +32,16 @@ export default async function OrgTeamPage({ params }: { params: Promise<{ orgId:
         ]}
         user={user}
       />
-      <TeamClient
-        org={{ id: org.id, name: org.name }}
-        viewerPermissions={access.permissions}
-        viewerIsOwner={access.isOwner}
-      />
+      <div className="flex">
+        <OrgSidebar orgId={org.id} active="team" />
+        <main className="min-w-0 flex-1">
+          <TeamClient
+            org={{ id: org.id, name: org.name }}
+            viewerPermissions={access.permissions}
+            viewerIsOwner={access.isOwner}
+          />
+        </main>
+      </div>
     </div>
   )
 }

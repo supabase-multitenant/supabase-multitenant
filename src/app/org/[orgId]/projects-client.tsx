@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Boxes, CreditCard, Gauge, Github, History, Plus, Puzzle, Search, Settings, Users } from 'lucide-react'
+import { Github, Plus, Search, Users } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -13,16 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field, Select } from '@/components/form-controls'
-
-const sidebar = [
-  { label: 'Projects', icon: Boxes, active: true },
-  { label: 'Team', icon: Users },
-  { label: 'Audit log', icon: History },
-  { label: 'Integrations', icon: Puzzle },
-  { label: 'Usage', icon: Gauge },
-  { label: 'Billing', icon: CreditCard },
-  { label: 'Organization settings', icon: Settings },
-]
+import { OrgSidebar } from '@/components/org-sidebar'
 
 export type ProjectRow = { id: string; name: string; region: string; status: string }
 
@@ -104,36 +95,7 @@ export function OrgProjects({
 
   return (
     <div className="flex">
-      <aside className="hidden w-56 shrink-0 border-r border-border bg-surface p-3 md:block">
-        <nav className="space-y-1">
-          {sidebar.map((item) => {
-            // Only entries that have a real page become links; the rest stay
-            // as the mockup's placeholder text.
-            const href =
-              item.label === 'Projects'
-                ? `/org/${org.id}`
-                : item.label === 'Team'
-                  ? `/org/${org.id}/team`
-                  : item.label === 'Audit log'
-                    ? `/org/${org.id}/audit`
-                    : undefined
-            const className = `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm ${
-              item.active
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-            }`
-            return href ? (
-              <Link key={item.label} href={href} className={className}>
-                <item.icon className="h-4 w-4" /> {item.label}
-              </Link>
-            ) : (
-              <span key={item.label} className={`${className} cursor-default`}>
-                <item.icon className="h-4 w-4" /> {item.label}
-              </span>
-            )
-          })}
-        </nav>
-      </aside>
+      <OrgSidebar orgId={org.id} active="projects" />
 
       <main className="flex-1 px-6 py-10">
         <h1 className="text-2xl font-semibold text-foreground">Projects</h1>
