@@ -28,6 +28,13 @@ import {
   unregisterTenantFromGateway,
   writeTenantRouterFile,
 } from './tenant-provisioning'
+import { applySecuritySettings } from './new-project-apply'
+import {
+  SECURITY_PENDING_KEY,
+  databasePasswordError,
+  securityEnv,
+  type SecurityOptions,
+} from './new-project-options'
 import {
   FUNCTIONS_ENV_FILE,
   ensureFunctionsEnvFile,
@@ -176,6 +183,7 @@ export async function createProject(
     organizationId?: string | null
     region?: string
     databasePassword?: string
+    security?: SecurityOptions
     /**
      * Optional services (storage, realtime, functions) to keep from the start.
      *
@@ -198,6 +206,8 @@ export async function createProject(
       }
     }
     const requestedOptional = requestedRaw as OptionalService[]
+    const passwordError = options.databasePassword ? databasePasswordError(options.databasePassword) : null
+    if (passwordError) return { success: false, error: passwordError }
     // Generate unique slug
     const timestamp = Date.now()
     const slug = `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${timestamp}`
@@ -305,7 +315,7 @@ export async function createProject(
       ...storageEnvVars(slug),
 
       // Secrets - generated random values
-      POSTGRES_PASSWORD: generateRandomString(32),
+      POSTGRES_PASSWORD: options.databasePassword || generateRandomString(32),
       JWT_SECRET: jwtSecret,
       ANON_KEY: anonKey,
       SERVICE_ROLE_KEY: serviceRoleKey,
@@ -333,7 +343,8 @@ export async function createProject(
       POOLER_MAX_CLIENT_CONN: '100',
       POOLER_TENANT_ID: `project-${timestamp}`,
       POOLER_DB_POOL_SIZE: '5',
-      PGRST_DB_SCHEMAS: 'public,storage,graphql_public',
+      // API schemas, plus what the first deploy still has to apply to the database.
+      ...securityEnv(options.security),
       SITE_URL: `http://localhost:${basePort}`,
       ADDITIONAL_REDIRECT_URLS: '',
       JWT_EXPIRY: '3600',
@@ -637,6 +648,15 @@ export async function deployProject(projectId: string) {
       console.log(`Deployment successful: ${runningContainers.length} containers running`)
     } catch {
       console.warn('Could not verify container status, but deployment may have succeeded')
+    }
+
+    // Before the project is reachable through the gateway: the New Project security choices.
+    if (await applySecuritySettings(project.slug, await projectEnvMap(project.slug))) {
+      await mergeEnvFile(path.join(projectDir, '.env'), { [SECURITY_PENDING_KEY]: 'false' })
+      await prisma.projectEnvVar.updateMany({
+        where: { projectId: project.id, key: SECURITY_PENDING_KEY },
+        data: { value: 'false' },
+      })
     }
 
     // Update project status

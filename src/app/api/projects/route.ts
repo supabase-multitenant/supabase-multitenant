@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { createProject } from '@/lib/project'
+import { databasePasswordError } from '@/lib/new-project-options'
 import {
   listAccessibleOrganizationIds,
   recordAudit,
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
     const session = await getSession(request)
     if (!session) return unauthorized()
 
-    const { name, description = '', organizationId, region, databasePassword } = await request.json()
+    const { name, description = '', organizationId, region, databasePassword, security } = await request.json()
 
     if (!name) {
       return NextResponse.json({ error: 'Project name is required' }, { status: 400 })
@@ -84,10 +85,12 @@ export async function POST(request: NextRequest) {
       organizationId,
       region,
       databasePassword,
+      security,
     })
 
     if (!result.success) {
-      return NextResponse.json({ error: result.error }, { status: 500 })
+      const badInput = databasePassword ? databasePasswordError(databasePassword) : null
+      return NextResponse.json({ error: result.error }, { status: badInput ? 400 : 500 })
     }
 
     await recordAudit({

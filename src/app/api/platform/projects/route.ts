@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
       organization?: string
       region?: string
       databasePassword?: string
+      security?: { dataApi?: boolean; exposeNewTables?: boolean; autoRls?: boolean }
       /** Optional services (e.g. ["storage"]) to keep from the start — see createProject. */
       enabledServices?: string[]
     }
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
       organizationId,
       region: body.region,
       databasePassword: body.databasePassword,
+      security: body.security,
       enabledServices: body.enabledServices,
     })
     if (!created?.success || !created.project) {

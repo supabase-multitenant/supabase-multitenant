@@ -14,13 +14,6 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Select } from '@/components/form-controls'
 
-const regions = [
-  'eu-central-1 · Frankfurt',
-  'eu-west-1 · Ireland',
-  'us-east-1 · Virginia',
-  'ap-south-1 · Mumbai',
-]
-
 const sidebar = [
   { label: 'Projects', icon: Boxes, active: true },
   { label: 'Team', icon: Users },
@@ -57,7 +50,8 @@ export function OrgProjects({
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
-  const [region, setRegion] = useState(regions[0])
+  const [showPassword, setShowPassword] = useState(false)
+  const [security, setSecurity] = useState({ dataApi: true, exposeNewTables: true, autoRls: false })
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -79,8 +73,8 @@ export function OrgProjects({
           name: name.trim(),
           description: '',
           organizationId: org.id,
-          region: region.split(' · ')[0],
           databasePassword: password || undefined,
+          security,
         }),
       })
       const data = await res.json()
@@ -92,7 +86,7 @@ export function OrgProjects({
         {
           id: data.project.id,
           name: data.project.name,
-          region: data.project.region ?? region.split(' · ')[0],
+          region: data.project.region ?? '',
           status: data.project.status ?? 'provisioning',
         },
         ...prev,
@@ -266,15 +260,27 @@ export function OrgProjects({
             </Field>
             <Field
               label="Database password"
-              hint={password.length > 10 ? 'This password is strong.' : 'Use a long, hard to guess password.'}
+              hint="At least 12 characters: letters, digits and . _ ~ - . Leave empty to generate one."
             >
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Type in a strong password"
                 className="w-full rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/25"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  const bytes = crypto.getRandomValues(new Uint8Array(24))
+                  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+                  setPassword(Array.from(bytes, (b) => alphabet[b % alphabet.length]).join(''))
+                  setShowPassword(true)
+                }}
+                className="mt-1 text-xs text-brand hover:underline"
+              >
+                Generate a password
+              </button>
               <div className="mt-2 h-1 rounded-full bg-surface-2">
                 <div
                   className="h-1 rounded-full bg-brand transition-all"
@@ -282,20 +288,20 @@ export function OrgProjects({
                 />
               </div>
             </Field>
-            <Field label="Region" hint="Pick the region closest to your users.">
-              <Select value={region} onChange={setRegion} options={regions} />
-            </Field>
             <Field label="Security">
               <div className="space-y-3">
-                {[
-                  ['Enable Data API', 'Autogenerate a REST API for your public schema.'],
-                  ['Expose new tables', 'Grants privileges to API roles by default.'],
-                  ['Automatic RLS', 'Enable Row Level Security on every new table.'],
-                ].map(([title, body], i) => (
-                  <label key={title} className="flex gap-2.5 text-sm">
+                {(
+                  [
+                    ['dataApi', 'Enable Data API', 'Autogenerate a REST API for your public schema.'],
+                    ['exposeNewTables', 'Expose new tables', 'Grants privileges to API roles by default.'],
+                    ['autoRls', 'Automatic RLS', 'Enable Row Level Security on every new table.'],
+                  ] as const
+                ).map(([key, title, body]) => (
+                  <label key={key} className="flex gap-2.5 text-sm">
                     <input
                       type="checkbox"
-                      defaultChecked={i < 2}
+                      checked={security[key]}
+                      onChange={(e) => setSecurity((prev) => ({ ...prev, [key]: e.target.checked }))}
                       className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]"
                     />
                     <span>
