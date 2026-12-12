@@ -8,6 +8,7 @@ import { slotFromEnv, tenantSlot } from '@/lib/tenant-gateway'
 import { platformBaseDomainOrThrow, writeTenantRouterFile } from '@/lib/tenant-provisioning'
 import { tightenTenantSecretFiles } from '@/lib/tenant-secret-files'
 import { backfillStorageEnv, storageEnvVars } from '@/lib/storage-env'
+import { backfillStudioNames } from '@/lib/studio-names-apply'
 
 export const dynamic = 'force-dynamic'
 
@@ -118,6 +119,15 @@ export async function POST() {
       )
     }
 
+    const studioNames = await backfillStudioNames(projects.map((project) => project.slug))
+    if (studioNames.failed.length > 0) {
+      console.error(
+        `Gateway sync: could not rename ${studioNames.failed.length} Studio(s): ${studioNames.failed
+          .map((f) => `${f.slug} (${f.error})`)
+          .join(', ')}`
+      )
+    }
+
     return NextResponse.json({
       ok: true,
       tenants: synced.tenants,
@@ -128,6 +138,7 @@ export async function POST() {
       secretFiles,
       storageEnv,
       storageEnvDb,
+      studioNames,
     })
   } catch (error) {
     return NextResponse.json(

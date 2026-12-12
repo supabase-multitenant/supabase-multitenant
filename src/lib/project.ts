@@ -5,6 +5,7 @@ import { promisify } from 'util'
 import { prisma } from './db'
 import { writeSecretFile } from './secret-file'
 import { storageEnvVars } from './storage-env'
+import { studioNameEnv } from './studio-names'
 import { planEnvWrite } from './env-update'
 import { platformSmtpEnv, smtpMigration } from './platform-smtp'
 import { mergeEnvFile } from './env-file'
@@ -353,8 +354,12 @@ export async function createProject(
       ENABLE_ANONYMOUS_USERS: 'false',
       ENABLE_PHONE_SIGNUP: 'true',
       ENABLE_PHONE_AUTOCONFIRM: 'true',
-      STUDIO_DEFAULT_ORGANIZATION: 'Default Organization',
-      STUDIO_DEFAULT_PROJECT: 'Default Project',
+      ...studioNameEnv(
+        name,
+        options.organizationId
+          ? (await prisma.organization.findUnique({ where: { id: options.organizationId }, select: { name: true } }))?.name
+          : null
+      ),
       STUDIO_PORT: (basePort + 100).toString(),
       SUPABASE_PUBLIC_URL: `http://localhost:${basePort}`,
       IMGPROXY_ENABLE_WEBP_DETECTION: 'true',
