@@ -88,13 +88,10 @@ export function AppTopbar({ crumbs, user }: { crumbs: Crumb[]; user?: TopbarUser
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link href="/dashboard/settings">Account</Link>
+                <Link href="/account">Account</Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href="/dashboard/settings">Feature previews</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/docs">Changelog</Link>
+                <Link href="/docs">Documentation</Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => signOut({ callbackUrl: '/auth/login' })}>

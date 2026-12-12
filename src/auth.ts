@@ -218,14 +218,16 @@ export const authConfig: NextAuthConfig = {
         token.id = (user as { id?: string }).id
         token.role = (user as { role?: string }).role ?? 'member'
       }
-      // Re-check the DB so a disabled account loses access on the next refresh.
+      // Re-check the DB so a disabled account loses access on the next refresh, and a renamed
+      // account shows its new name on the next page load instead of at the next sign-in.
       if (token.sub) {
         const dbUser = await prisma.user.findUnique({
           where: { id: token.sub },
-          select: { role: true, disabled: true },
+          select: { role: true, disabled: true, name: true },
         })
         if (!dbUser || dbUser.disabled) return null
         token.role = dbUser.role
+        token.name = dbUser.name
       }
       return token
     },
