@@ -18,8 +18,10 @@ value() { sed -n "s/^$1=//p" "$secrets"; }
 [ -f "$secrets" ] || { echo "no panel secrets under $restored" >&2; exit 1; }
 [ ! -e /data/projects ] || { echo "/data/projects exists: this is not a new machine" >&2; exit 1; }
 
-# The address the panel uses for the gateway's published ports.
-ip -4 addr show | grep -q "inet $gateway_ip/" || ip addr add "$gateway_ip/32" dev lo
+# The address the panel uses for the gateway's published ports. It must still exist after a reboot,
+# before the gateway starts, so it is a Docker network's own address rather than one added by hand.
+ip -4 addr show | grep -q "inet $gateway_ip/" ||
+  docker network create --subnet "${gateway_ip%.*}.0/24" --gateway "$gateway_ip" smbt-gateway-address >/dev/null
 
 mkdir -p /data/projects
 tar --xattrs --xattrs-include='user.*' -C "$restored/data/shared" -cf - . |

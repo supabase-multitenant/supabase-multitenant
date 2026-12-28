@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { WAL_SLOT, receiverArgs } from '@/lib/wal'
+import { WAL_SLOT, receiverArgs, databasePort } from '@/lib/wal'
 
 describe('the log receiver', () => {
   const args = receiverArgs('alpha', 'db-image', '/data/wal/alpha')
@@ -14,5 +14,13 @@ describe('the log receiver', () => {
   it('is bounded and uses a slot, so a pause loses no log', () => {
     expect(args[args.indexOf('--slot') + 1]).toBe(WAL_SLOT)
     expect(args).toContain('--memory')
+  })
+})
+
+describe('reading the database port', () => {
+  it('finds it wherever Docker puts it, the first variable included', () => {
+    expect(databasePort('true abc image:1 PGPORT=14011\nA=1\n')).toBe('14011')
+    expect(databasePort('true abc image:1 A=1\nPGPORT=14176\nB=2\n')).toBe('14176')
+    expect(databasePort('true abc image:1 XPGPORT=1\n')).toBe('5432')
   })
 })

@@ -6,7 +6,7 @@ the panel. **It is a dry run**: it writes what it would send to
 
 It checks, for each active project: every container, a database query, sign-in, data API, storage
 and a realtime channel join. For the platform: panel and its database, shared gateway, containers
-that keep restarting, disk (85 %), available memory (10 %), a failed or old backup, and for
+that keep restarting, processes killed for lack of memory, disk (85 %), available memory (10 %), a failed or old backup, and for
 point-in-time recovery the log stream, the size the slot holds back and the last shipment.
 
 A problem is reported once when seen twice in a row, and once more when it has been gone twice.

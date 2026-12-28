@@ -56,6 +56,12 @@ export function receiverArgs(slug: string, image: string, directory: string): st
   ]
 }
 
+/**
+ * The database's port, out of `true <id> <image> ENV=…` with one variable per line. The first
+ * variable shares its line with the image, and their order is not fixed, so no line anchor.
+ */
+export const databasePort = (inspected: string): string => inspected.match(/(?:^|\s)PGPORT=(\d+)$/m)?.[1] ?? '5432'
+
 /** Make the stream exist. Safe to call again and again; a recreated database gets a new receiver. */
 export async function ensureReceiver(slug: string): Promise<void> {
   const db = `${slug}-db`
@@ -64,7 +70,7 @@ export async function ensureReceiver(slug: string): Promise<void> {
   ])
   const [running, id, image] = info.split(/\s+/)
   if (running !== 'true') return
-  const port = info.match(/^PGPORT=(\d+)$/m)?.[1] ?? '5432'
+  const port = databasePort(info)
 
   await must(`${slug}: replication rule`, 'docker', [
     'exec', db, 'sh', '-c',
@@ -80,12 +86,14 @@ export async function ensureReceiver(slug: string): Promise<void> {
   )
 
   const state = await run('docker', [
-    'inspect', '-f', '{{.State.Running}} {{.HostConfig.NetworkMode}} {{.State.StartedAt}}', receiverName(slug),
+    'inspect', '-f', '{{.State.Running}} {{.HostConfig.NetworkMode}} {{.State.StartedAt}} {{join .Args " "}}', receiverName(slug),
   ])
   const dbStarted = await must(`${slug}: inspect`, 'docker', ['inspect', '-f', '{{.State.StartedAt}}', db])
   const [up, network, since] = state.stdout.trim().split(' ')
+  // One started for another port only crash-loops, which counts as running.
+  const rightPort = state.stdout.includes(` -p ${port} `)
   // A restarted database has a new network namespace, and the old receiver stays in the old one.
-  if (up === 'true' && network === `container:${id}` && Date.parse(since) > Date.parse(dbStarted.trim())) return
+  if (up === 'true' && rightPort && network === `container:${id}` && Date.parse(since) > Date.parse(dbStarted.trim())) return
   await run('docker', ['rm', '-f', receiverName(slug)])
   await fs.mkdir(walDirectory(slug), { recursive: true, mode: 0o700 })
   await must(`${slug}: log receiver`, 'docker', receiverArgs(slug, image, walDirectory(slug)).map((a) => (a === '$PGPORT' ? port : a)))

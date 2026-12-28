@@ -162,6 +162,27 @@ def collect(state):
                 problems[f'platform/restarts/{name}'] = f'{name} keeps restarting ({count} restarts)'
     state['restarts'] = counts
 
+    # A process killed for memory does not restart its container, so count the kernel's own tally.
+    kills = {}
+    if ours:
+        _, out = docker('inspect', '-f', '{{.Id}} {{.Name}}', *ours)
+        for line in out.splitlines():
+            cid, name = line.split()
+            try:
+                with open(f'/sys/fs/cgroup/system.slice/docker-{cid}.scope/memory.events') as f:
+                    kills[name.lstrip('/')] = int(dict(l.split() for l in f)['oom_kill'])
+            except OSError:
+                continue
+    for name, count in kills.items():
+        if count > state.get('kills', {}).get(name, count):
+            state.setdefault('killed_at', {})[name] = time.time()
+    for name, at in list(state.get('killed_at', {}).items()):
+        if time.time() - at < 3600:  # reported once, over an hour after the last kill
+            problems[f'platform/memory-kill/{name}'] = f'{name} had a process killed for lack of memory'
+        else:
+            del state['killed_at'][name]
+    state['kills'] = kills
+
     disk = os.statvfs('/data')
     used = 100 - disk.f_bavail * 100 // disk.f_blocks
     if used >= DISK_PERCENT:
