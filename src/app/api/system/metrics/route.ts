@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { validateSession } from '@/lib/auth'
-import { SESSION_COOKIE_NAME } from '@/lib/session-cookie'
+import { requirePanelOwner } from '@/lib/access'
 import { exec } from 'child_process'
 import { promisify } from 'util'
 import * as os from 'os'
@@ -150,22 +149,9 @@ async function getNetworkStats(): Promise<{ bytesIn: number; bytesOut: number }>
 
 export async function GET(request: NextRequest) {
     try {
-        const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value
-
-        if (!sessionToken) {
-            return NextResponse.json(
-                { error: 'Unauthorized' },
-                { status: 401 }
-            )
-        }
-
-        const session = await validateSession(sessionToken)
-        if (!session) {
-            return NextResponse.json(
-                { error: 'Invalid session' },
-                { status: 401 }
-            )
-        }
+        // Host details are for whoever runs the panel, not for every member.
+        const owner = await requirePanelOwner(request)
+        if (owner.response) return owner.response
 
         // Gather all metrics
         const [cpu, disk, network] = await Promise.all([

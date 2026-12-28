@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { getSession } from '@/lib/api-auth'
+import { requirePanelOwner } from '@/lib/access'
 import {
   DEFAULT_RETENTION,
   createDatabaseBackup,
@@ -25,10 +25,9 @@ export async function POST(request: NextRequest) {
     const authorisedByToken = Boolean(cronToken) && supplied === cronToken
 
     if (!authorisedByToken) {
-      const session = await getSession(request)
-      if (!session) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-      }
+      // Covers every organization's projects, so it takes the panel owner, not any session.
+      const owner = await requirePanelOwner(request)
+      if (owner.response) return owner.response
     }
 
     const body = await request.json().catch(() => ({}))
@@ -89,7 +88,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   return NextResponse.json({
-    hint: 'POST to run backups for all active projects. Auth: panel session, or x-backup-token matching BACKUP_CRON_TOKEN.',
+    hint: 'POST to run backups for all active projects. Auth: panel owner session, or x-backup-token matching BACKUP_CRON_TOKEN.',
     retention: DEFAULT_RETENTION,
   })
 }
