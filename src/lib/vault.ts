@@ -131,6 +131,16 @@ async function dumpPanel(directory: string): Promise<void> {
       stdoutFile: path.join(directory, 'panel.dump'),
     }
   )
+  // The database's roles are not part of a database dump, and the panel has two of its own.
+  await must(
+    'panel roles dump',
+    'pg_dumpall',
+    ['--roles-only', '-h', url.hostname, '-p', url.port || '5432', '-U', decodeURIComponent(url.username), '-l', url.pathname.slice(1)],
+    {
+      env: { ...process.env, PGPASSWORD: decodeURIComponent(url.password) },
+      stdoutFile: path.join(directory, 'roles.sql'),
+    }
+  )
   const secrets = PANEL_SECRET_NAMES.filter((name) => process.env[name]).map(
     (name) => `${name}=${process.env[name]}`
   )
@@ -188,7 +198,17 @@ async function snapshot(projects: { slug: string }[]): Promise<VaultRun> {
     for (const { slug } of projects) {
       const state = await run('docker', ['inspect', '-f', '{{.State.Running}}', `${slug}-db`])
       // A stopped database is consistent on disk, so its data directory goes in as it is.
-      if (state.stdout.trim() !== 'true') continue
+      if (state.stdout.trim() !== 'true') {
+        // Its keys live in a volume, not in the project directory. `docker cp` reads a stopped one.
+        if (state.code !== 0) continue
+        const directory = path.join(paths.staging, 'projects', slug)
+        await fs.mkdir(directory, { recursive: true, mode: 0o700 })
+        const keys = await run('docker', ['cp', `${slug}-db:/etc/postgresql-custom/.`, '-'], {
+          stdoutFile: path.join(directory, 'db-config.tar'),
+        })
+        if (keys.code !== 0) failed.push({ slug, error: keys.stderr })
+        continue
+      }
       running.push(slug)
       try {
         await dumpProjectDatabase(slug, path.join(paths.staging, 'projects', slug))

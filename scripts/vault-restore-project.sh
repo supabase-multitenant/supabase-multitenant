@@ -49,12 +49,19 @@ EOF
   fi
   chown -R "$uid" "$compose/volumes/db/data"
   chmod 700 "$compose/volumes/db/data"
+fi
+
+# The database's own keys (pgsodium), also saved for projects that were stopped.
+if [ -f "$copy/db-config.tar" ]; then
   docker volume create --label "com.docker.compose.project=$name" \
     --label com.docker.compose.volume=db-config "${name}_db-config" >/dev/null
   docker run --rm -i -v "${name}_db-config:/to" --entrypoint tar \
     "$(sed -n '/^  db:/,/image:/s/.*image: *//p' "$compose/docker-compose.yml")" \
     -C /to -xf - <"$copy/db-config.tar"
 fi
+
+# NO_START: put the files in place only, for a project that was not running.
+[ -z "${NO_START:-}" ] || exit 0
 
 cd "$compose"
 # Not every project has every service.
