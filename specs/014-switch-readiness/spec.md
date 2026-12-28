@@ -94,5 +94,6 @@ revoked access.
 ### A change inside project databases, and its undo
 
 A deploy now runs `grant create on database <db> to postgres, dashboard_user`, as hosted Supabase has it.
-New projects get it at once; an existing project only when it is deployed again. Undo, as `supabase_admin`:
+New projects get it at once. Applied on 2026-12-28 to the three existing test projects, one at a time, each
+checked by creating a schema as `postgres` in a rolled-back transaction. Undo, as `supabase_admin`:
 `revoke create on database <db> from postgres, dashboard_user;`
