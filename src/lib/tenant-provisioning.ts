@@ -37,6 +37,7 @@ import {
 import {
   connectTenantNetwork,
   disconnectTenantNetwork,
+  removeTenantNetwork,
   syncSharedGateway,
 } from './tenant-gateway-apply'
 
@@ -269,5 +270,6 @@ export async function unregisterTenantFromGateway(slug: string): Promise<{
   skipped: string[]
 }> {
   await disconnectTenantNetwork(slug)
+  await removeTenantNetwork(slug)
   return syncSharedGateway()
 }

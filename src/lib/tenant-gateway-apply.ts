@@ -210,6 +210,14 @@ export async function disconnectTenantNetwork(slug: string): Promise<void> {
   }
 }
 
+/**
+ * Remove a deleted project's network. `compose down` cannot while the gateway is still attached, and
+ * Docker has a limited number of them. A network that is still in use is left.
+ */
+export async function removeTenantNetwork(slug: string): Promise<void> {
+  await execAsync(`docker network rm ${tenantNetwork(slug)}`, { timeout: 30_000 }).catch(() => {})
+}
+
 /** Rewrite the gateway's clusters and listeners from the database. */
 export async function writeGatewayConfig(
   tenants: TenantGatewayInput[]
