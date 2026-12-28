@@ -12,12 +12,12 @@
  * `BACKUP_VAULT_KEY`, or is generated into `<data>/shared/backup-vault.key`. The key is not in the
  * vault: **a copy of it must be kept off this machine**, or the vault cannot be opened.
  */
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { createWriteStream, promises as fs } from 'node:fs'
+import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
 import { getBackupsBasePath, getProjectsBasePath } from './paths'
+import { must, run } from './shell'
 
 export const VAULT_KEEP = ['--keep-daily', '14', '--keep-weekly', '8']
 
@@ -78,48 +78,6 @@ export function snapshotArgs(
     projectsPath,
     path.join(paths.data, 'shared'),
   ]
-}
-
-function run(
-  command: string,
-  args: string[],
-  options: { env?: NodeJS.ProcessEnv; stdoutFile?: string } = {}
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { env: options.env ?? process.env })
-    let stdout = ''
-    let stderr = ''
-    let written: Promise<void> = Promise.resolve()
-    if (options.stdoutFile) {
-      const file = createWriteStream(options.stdoutFile, { mode: 0o600 })
-      written = new Promise((done, fail) => {
-        file.on('finish', () => done())
-        file.on('error', fail)
-      })
-      child.stdout.pipe(file)
-    } else {
-      child.stdout.on('data', (chunk) => (stdout = (stdout + chunk).slice(-20_000)))
-    }
-    child.stderr.on('data', (chunk) => (stderr = (stderr + chunk).slice(-4_000)))
-    child.on('error', (error) => resolve({ code: -1, stdout, stderr: error.message }))
-    child.on('close', (code) => {
-      written.then(
-        () => resolve({ code: code ?? -1, stdout, stderr }),
-        (error: Error) => resolve({ code: -1, stdout, stderr: error.message })
-      )
-    })
-  })
-}
-
-async function must(
-  what: string,
-  command: string,
-  args: string[],
-  options: { env?: NodeJS.ProcessEnv; stdoutFile?: string } = {}
-): Promise<string> {
-  const result = await run(command, args, options)
-  if (result.code !== 0) throw new Error(`${what} failed: ${result.stderr.slice(-500)}`)
-  return result.stdout
 }
 
 async function vaultKey(keyFile: string): Promise<string> {
@@ -194,14 +152,31 @@ export function runVault(projects: { slug: string }[]): Promise<VaultRun> {
   return (inFlight ??= snapshot(projects).finally(() => (inFlight = null)))
 }
 
-async function snapshot(projects: { slug: string }[]): Promise<VaultRun> {
-  const paths = vaultPaths()
-  const env = {
+async function vaultEnv(paths: VaultPaths): Promise<NodeJS.ProcessEnv> {
+  return {
     ...process.env,
     RESTIC_REPOSITORY: paths.repository,
     RESTIC_PASSWORD: await vaultKey(paths.keyFile),
     RESTIC_CACHE_DIR: path.join(paths.data, 'vault-cache'),
   }
+}
+
+/** Send the collected write-ahead log to the vault. Small and frequent: it sets the data at risk. */
+export async function shipWal(): Promise<boolean> {
+  const paths = vaultPaths()
+  const directory = path.join(paths.data, 'wal')
+  if (!(await fs.stat(directory).catch(() => null))) return false
+  const env = await vaultEnv(paths)
+  // Before the first platform snapshot there is no repository, and nothing to replay the log onto.
+  if ((await run('restic', ['cat', 'config'], { env })).code !== 0) return false
+  await must('log snapshot', 'restic', ['backup', '--tag', 'wal', directory], { env })
+  await must('pruning log snapshots', 'restic', ['forget', '--tag', 'wal', '--keep-within', '14d', '--prune'], { env })
+  return true
+}
+
+async function snapshot(projects: { slug: string }[]): Promise<VaultRun> {
+  const paths = vaultPaths()
+  const env = await vaultEnv(paths)
 
   // Staging holds plaintext secrets and database copies: owner-only, and gone afterwards.
   await fs.rm(paths.staging, { recursive: true, force: true })

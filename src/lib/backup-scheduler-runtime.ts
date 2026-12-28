@@ -19,11 +19,31 @@ import {
   DEFAULT_BACKUP_INTERVAL_HOURS,
   projectsDueForBackup,
 } from '@/lib/backup-scheduler'
-import { lastVaultRun, runVault } from '@/lib/vault'
+import { lastVaultRun, runVault, shipWal } from '@/lib/vault'
+import { ensureReceiver, pitrProjects, pruneWal } from '@/lib/wal'
 
 let started = false
 let running = false
 const lastFailed = new Map<string, number>()
+
+/** Keep the log streams of point-in-time projects alive and ship what they collected. */
+async function walPass(): Promise<void> {
+  const slugs = await pitrProjects()
+  if (slugs.length === 0) return
+  for (const slug of slugs) {
+    try {
+      await ensureReceiver(slug)
+      await pruneWal(slug)
+    } catch (error) {
+      console.error(`[pitr] ${slug}: ${error instanceof Error ? error.message : error}`)
+    }
+  }
+  try {
+    await shipWal()
+  } catch (error) {
+    console.error(`[pitr] shipping failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
 
 /** The encrypted platform snapshot, on the same interval as the project backups. */
 async function vaultIfDue(intervalMs: number): Promise<void> {
@@ -42,6 +62,7 @@ export async function backupPass(intervalMs: number): Promise<void> {
   if (running) return
   running = true
   try {
+    await walPass()
     await vaultIfDue(intervalMs)
 
     const projects = await prisma.project.findMany({

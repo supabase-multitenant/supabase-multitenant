@@ -8,6 +8,9 @@
 # panel image works, with the socket and both directories mounted at the same paths). `name`
 # renames the copy so that it can run next to the original; leave it out on a new machine.
 # It starts the database, Auth, the data API and storage. It never touches an existing directory.
+#
+# Point in time: also restore the newest `wal` snapshot into the same place
+# (`restic restore latest --tag wal --target /restore`) and set RECOVER_TO='2026-01-31 14:05:00+00'.
 set -eu
 
 restored=$1 slug=$2 target=$3 name=${4:-$2}
@@ -34,6 +37,16 @@ if [ -f "$copy/base.tar" ]; then
   mkdir -p "$compose/volumes/db/data"
   tar -C "$compose/volumes/db/data" -xf "$copy/base.tar"
   uid=$(docker run --rm --entrypoint id "$(sed -n '/^  db:/,/image:/s/.*image: *//p' "$compose/docker-compose.yml")" -u postgres)
+  if [ -n "${RECOVER_TO:-}" ]; then
+    [ -d "$restored/data/wal/$slug" ] || { echo "no write-ahead log for $slug" >&2; exit 1; }
+    cp -r "$restored/data/wal/$slug" "$compose/volumes/db/data/wal_replay"
+    touch "$compose/volumes/db/data/recovery.signal"
+    cat >>"$compose/volumes/db/data/postgresql.auto.conf" <<EOF
+restore_command = 'cp /var/lib/postgresql/data/wal_replay/%f %p 2>/dev/null || cp /var/lib/postgresql/data/wal_replay/%f.partial %p'
+recovery_target_time = '$RECOVER_TO'
+recovery_target_action = 'promote'
+EOF
+  fi
   chown -R "$uid" "$compose/volumes/db/data"
   chmod 700 "$compose/volumes/db/data"
   docker volume create --label "com.docker.compose.project=$name" \

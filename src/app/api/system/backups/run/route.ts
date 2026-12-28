@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { runVault } from '@/lib/vault'
+import { runVault, shipWal } from '@/lib/vault'
+import { disablePitr, enablePitr, pitrProjects } from '@/lib/wal'
 import { prisma } from '@/lib/db'
 import { requirePanelOwner } from '@/lib/access'
 import {
@@ -38,6 +39,16 @@ export async function POST(request: NextRequest) {
     if (body?.vault === true) {
       return NextResponse.json(await runVault(await prisma.project.findMany({ select: { slug: true } })))
     }
+
+    // `{"pitr": "<slug>", "enabled": true|false}`: point-in-time recovery for one project.
+    if (typeof body?.pitr === 'string') {
+      const project = await prisma.project.findUnique({ where: { slug: body.pitr }, select: { slug: true } })
+      if (!project) return NextResponse.json({ error: 'No such project' }, { status: 404 })
+      await (body.enabled === false ? disablePitr : enablePitr)(project.slug)
+      return NextResponse.json({ pitr: await pitrProjects() })
+    }
+    // `{"wal": true}`: ship the collected log now.
+    if (body?.wal === true) return NextResponse.json({ shipped: await shipWal() })
 
     const projects = await prisma.project.findMany({
       where: { status: 'active' },
