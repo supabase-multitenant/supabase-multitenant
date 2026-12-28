@@ -2,8 +2,8 @@
  * One shared connection pooler (Supavisor) for direct database access, with user names like
  * `postgres.<project>` as on Supabase Cloud. Published on the host's loopback address only.
  *
- * The pooler never joins a project's network: it listens on cluster ports with a cookie that is
- * public in its image, so tenant code must not be able to reach it. Each project instead gets a
+ * The pooler never joins a project's network: it holds the way into every project's database and
+ * has internal ports besides the client ones, so tenant code must not be able to reach it. Each project instead gets a
  * relay that listens only on the pooler's private network and forwards to that project's database.
  */
 import { createHmac, randomBytes } from 'node:crypto'
@@ -25,6 +25,34 @@ const META_IMAGE = 'postgres:17-alpine'
 const RELAY_IMAGE = 'alpine/socat:latest'
 const RELAY_PORT = 5432
 const POOL_SIZE = 15
+/** A project's database takes 100 connections; the platform's own services need the rest. */
+export const POOL_SIZE_LIMIT = 70
+const POOL_SIZE_KEY = 'POOLER_POOL_SIZE'
+
+export function validPoolSize(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= POOL_SIZE_LIMIT
+}
+
+async function poolSizeOf(slug: string): Promise<number> {
+  const row = await prisma.projectEnvVar.findFirst({ where: { key: POOL_SIZE_KEY, project: { slug } } })
+  const value = Number(row?.value)
+  return validPoolSize(value) ? value : POOL_SIZE
+}
+
+/** Server connections the pooler keeps for one project, and so its limit of session-mode clients. */
+export async function setPoolSize(slug: string, size: number): Promise<void> {
+  if (!validPoolSize(size)) throw new Error(`Pool size must be 1 to ${POOL_SIZE_LIMIT}`)
+  const { id } = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } })
+  await prisma.projectEnvVar.upsert({
+    where: { projectId_key: { projectId: id, key: POOL_SIZE_KEY } },
+    create: { projectId: id, key: POOL_SIZE_KEY, value: String(size) },
+    update: { value: String(size) },
+  })
+  if (!(await poolerEnabled())) return
+  await addToPooler(slug)
+  // Pools that already exist keep their old size until they are dropped. Open clients reconnect.
+  await api('GET', `${slug}/terminate`)
+}
 const MAX_CLIENTS = 200
 
 export const sessionPort = () => Number(process.env.POOLER_SESSION_PORT || 15432)
@@ -47,28 +75,33 @@ interface Secrets {
   VAULT_ENC_KEY: string
   API_JWT_SECRET: string
   METRICS_JWT_SECRET: string
+  RELEASE_COOKIE: string
 }
 
 async function secrets(): Promise<Secrets> {
   await fs.mkdir(dataDir(), { recursive: true, mode: 0o700 })
   const file = path.join(dataDir(), 'secrets.json')
   const hex = (n: number) => randomBytes(n).toString('hex')
-  try {
-    await fs.writeFile(
-      file,
-      JSON.stringify({
-        META_PW: hex(16),
-        SECRET_KEY_BASE: hex(32),
-        VAULT_ENC_KEY: hex(16),
-        API_JWT_SECRET: hex(32),
-        METRICS_JWT_SECRET: hex(32),
-      }),
-      { flag: 'wx', mode: 0o600 }
-    )
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  const stored = await fs.readFile(file, 'utf8').then(
+    (text) => JSON.parse(text) as Partial<Secrets>,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return {} as Partial<Secrets>
+    }
+  )
+  // Filled in key by key, so a secret added in a later release reaches an existing installation.
+  const complete: Secrets = {
+    META_PW: stored.META_PW ?? hex(16),
+    SECRET_KEY_BASE: stored.SECRET_KEY_BASE ?? hex(32),
+    VAULT_ENC_KEY: stored.VAULT_ENC_KEY ?? hex(16),
+    API_JWT_SECRET: stored.API_JWT_SECRET ?? hex(32),
+    METRICS_JWT_SECRET: stored.METRICS_JWT_SECRET ?? hex(32),
+    RELEASE_COOKIE: stored.RELEASE_COOKIE ?? hex(32),
   }
-  return JSON.parse(await fs.readFile(file, 'utf8')) as Secrets
+  if (Object.keys(stored).length !== Object.keys(complete).length) {
+    await fs.writeFile(file, JSON.stringify(complete), { mode: 0o600 })
+  }
+  return complete
 }
 
 async function envFile(name: string, env: Record<string, string>): Promise<string> {
@@ -125,6 +158,7 @@ export async function ensurePooler(): Promise<void> {
       METRICS_JWT_SECRET: s.METRICS_JWT_SECRET,
       REGION: 'local',
       RELEASE_DISTRIBUTION: 'none',
+      RELEASE_COOKIE: s.RELEASE_COOKIE,
       GLOBAL_DOWNSTREAM_CERT_PATH: '/etc/pooler/tls/tls.crt',
       GLOBAL_DOWNSTREAM_KEY_PATH: '/etc/pooler/tls/tls.key',
     })
@@ -150,7 +184,7 @@ export function adminToken(secret: string, now = Math.floor(Date.now() / 1000)):
 }
 
 /** The pooler's admin API, called inside its container. Token and body go over stdin, not argv. */
-async function api(method: 'PUT' | 'DELETE', slug: string, body?: unknown): Promise<void> {
+async function api(method: 'PUT' | 'DELETE' | 'GET', slug: string, body?: unknown): Promise<void> {
   const config = [
     `url = "http://127.0.0.1:4000/api/tenants/${slug}"`,
     `request = "${method}"`,
@@ -169,6 +203,7 @@ export async function addToPooler(slug: string): Promise<void> {
   if ((await state(db)) !== 'running') return
   const inDb = (args: string[]) => must(`${slug}: database`, 'docker', ['exec', db, ...args]).then((t) => t.trim())
   const [password, database, port] = [await inDb(['printenv', 'POSTGRES_PASSWORD']), await inDb(['printenv', 'PGDATABASE']), await inDb(['printenv', 'PGPORT'])]
+  const poolSize = await poolSizeOf(slug)
   const version = await inDb(['psql', '-U', 'supabase_admin', '-d', 'postgres', '-Atc', 'show server_version'])
 
   const relay = relayName(slug)
@@ -197,9 +232,9 @@ export async function addToPooler(slug: string): Promise<void> {
       auth_query: 'SELECT * FROM pgbouncer.get_auth($1)',
       enforce_ssl: true,
       default_max_clients: MAX_CLIENTS,
-      default_pool_size: POOL_SIZE,
+      default_pool_size: poolSize,
       default_parameter_status: { server_version: version },
-      users: [{ db_user: 'pgbouncer', db_password: password, mode_type: 'transaction', pool_size: POOL_SIZE, is_manager: true }],
+      users: [{ db_user: 'pgbouncer', db_password: password, mode_type: 'transaction', pool_size: poolSize, is_manager: true }],
     },
   })
 }
