@@ -41,8 +41,24 @@ password to the already configured one and has no audit-log row.
 
 ## 4. Running it
 
-Open: limits per project; creation time and memory; a realtime subscription end to end; recovery
-after a reboot; upgrade with a way back; direct database connection; own domain with TLS.
+| Point | State | Proof, 2026-12-28, on throwaway projects |
+|---|---|---|
+| Creation time and memory | measured | 54 s until healthy, 48 s more for storage, realtime and functions; idle about 420 MB, 830 MB with all services |
+| Realtime subscription | proven | row changes arrive through the gateway; an anonymous listener gets only the rows its access rule allows |
+| Limits per project | proven for new projects | memory and CPU caps; under 67 clients plus three large sorts no process was killed |
+| Reboot | proven in a virtual machine | rebuilt platform rebooted: 25 containers back in the same states, sign-in, file and data API work |
+| Upgrade with a way back | proven | older versions and back; a version that fails its health check is reverted by itself, data intact |
+| **Limits and upgrade on existing projects** | **open** | with the first upgrade of each |
+| **Direct database connection** | **open** | |
+| **Own domain with TLS** | **open** | name choice and DNS are the owner's |
+
+What the database cap costs: a query that needs more than the cap has processes killed, the project
+refuses connections for about 20 seconds and recovers by itself. The alert checks report it.
+
+Upgrade (`POST /api/projects/{id}/upgrade`, panel owner) takes a vault copy first. What it cannot
+undo: schema changes a newer auth, storage or realtime made in the database stay after going back;
+if the older version cannot work with them, restore from that copy. A database major upgrade is
+refused. The reboot proof covers the platform's own containers, not Coolify or the reverse proxy.
 
 ## 5. The switch
 
