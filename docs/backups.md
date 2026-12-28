@@ -120,12 +120,50 @@ Storage was verified separately: an object placed in the source volume
 (`drill-bucket/probe.txt` → `hello-from-drill`) came back out of the archive
 `playgroundsb1-…_storage_…tar.gz` byte-identical.
 
+## The platform vault
+
+The per-project dumps above are for undoing a mistake inside a project. They hold the `public`,
+`auth` and `storage` schemas and no grants. To rebuild after losing the machine, use the vault
+(`src/lib/vault.ts`): one encrypted [restic](https://restic.net) repository, a snapshot every
+`BACKUP_INTERVAL_HOURS`, keeping 14 daily and 8 weekly. It holds, for every project, a physical
+database copy (`pg_basebackup`) and the database's own keys, the project directory with its secrets
+and stored files (with extended attributes), and the panel's database and secrets.
+
+| Setting | Meaning |
+| --- | --- |
+| `BACKUP_VAULT_REPOSITORY` | any restic repository; default `/data/backup-vault` |
+| `BACKUP_VAULT_KEY` | the key; generated into `/data/shared/backup-vault.key` when empty |
+| `AWS_*`, `B2_*` | credentials for an S3 or Backblaze repository |
+
+**Keep a copy of the key somewhere else.** It is not inside the vault.
+
+Run one now: `POST /api/system/backups/run` with `{"vault": true}` (panel owner).
+
+### Rebuilding
+
+    restic -r <repository> restore latest --target /restore
+    scripts/vault-restore-project.sh /restore <slug> /data/projects/<slug>
+
+The panel: create the database named in `vault-staging/panel/panel.env`, then
+`pg_restore --no-owner` `vault-staging/panel/panel.dump` into it and start the panel with those
+secrets.
+
+### Restore drill, 2026-12-28
+
+A copy of a scratch project was built from the vault alone and run next to the original.
+
+| Check | Result |
+| --- | --- |
+| Sign in with an existing password | token issued |
+| Open a stored file | same bytes, `text/csv` |
+| A custom schema, a revoked grant, a publication | all as in the original |
+| Users, roles, tables, grants, pgsodium key | identical counts and key |
+| Panel database into an empty Postgres | users, organizations, projects, settings counts identical; the only errors were grants to the panel's database role, which the empty server lacked |
+
 ## Not covered yet
 
-- **Point-in-time recovery (WAL archiving)** — the ticket's original phrasing mentioned
-  `wal-g`. What is implemented today is scheduled **logical** dumps with retention. Logical
-  dumps give restore-to-a-point-in-the-past only at backup granularity; sub-second PITR needs
-  continuous WAL archiving, which is a separate piece of work.
-- **Off-host copies** — backups currently live on the same machine as the stack.
-- **Encryption at rest** for backup artifacts.
-- **Restoring a `storage` archive** back into a project (only backup is implemented so far).
+- **Off-host copy.** The repository is a setting, but no outside target is chosen yet, and only a
+  local repository has been run.
+- **Point-in-time recovery** (WAL archiving).
+- **A whole-platform rebuild on a second machine**, including the gateway and routes.
+- **Alerts** for a failed or missing backup.
