@@ -49,7 +49,7 @@ const sql = (slug: string, statement: string) =>
 export function receiverArgs(slug: string, image: string, directory: string): string[] {
   return [
     'run', '-d', '--name', receiverName(slug), '--restart', 'unless-stopped',
-    '--network', `container:${slug}-db`, '--cpus', '0.5', '--memory', '128m',
+    '--network', `container:${slug}-db`, '--no-healthcheck', '--cpus', '0.5', '--memory', '128m',
     '--label', `smbt.walreceiver=${slug}`,
     '-v', `${directory}:/wal`, '--entrypoint', 'pg_receivewal', image,
     '-h', '127.0.0.1', '-p', '$PGPORT', '-U', 'supabase_admin', '--slot', WAL_SLOT, '-D', '/wal',
@@ -80,9 +80,12 @@ export async function ensureReceiver(slug: string): Promise<void> {
   )
 
   const state = await run('docker', [
-    'inspect', '-f', '{{.State.Running}} {{.HostConfig.NetworkMode}}', receiverName(slug),
+    'inspect', '-f', '{{.State.Running}} {{.HostConfig.NetworkMode}} {{.State.StartedAt}}', receiverName(slug),
   ])
-  if (state.stdout.trim() === `true container:${id}`) return
+  const dbStarted = await must(`${slug}: inspect`, 'docker', ['inspect', '-f', '{{.State.StartedAt}}', db])
+  const [up, network, since] = state.stdout.trim().split(' ')
+  // A restarted database has a new network namespace, and the old receiver stays in the old one.
+  if (up === 'true' && network === `container:${id}` && Date.parse(since) > Date.parse(dbStarted.trim())) return
   await run('docker', ['rm', '-f', receiverName(slug)])
   await fs.mkdir(walDirectory(slug), { recursive: true, mode: 0o700 })
   await must(`${slug}: log receiver`, 'docker', receiverArgs(slug, image, walDirectory(slug)).map((a) => (a === '$PGPORT' ? port : a)))

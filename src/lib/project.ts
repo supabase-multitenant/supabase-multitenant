@@ -810,6 +810,14 @@ export async function deleteProject(projectId: string) {
     const projectDir = path.join(getProjectsBasePath(), project.slug)
     const dockerDir = path.join(projectDir, 'docker')
 
+    // The log receiver sits in the database's network and is not part of the compose project.
+    try {
+      const { disablePitr, pitrProjects } = await import('./wal')
+      if ((await pitrProjects()).includes(project.slug)) await disablePitr(project.slug)
+    } catch (error) {
+      console.warn(`Could not switch off point-in-time recovery for ${project.slug}:`, error)
+    }
+
     // Step 1: Stop and remove Docker containers
     try {
       console.log(`Stopping Docker containers for project ${project.slug}...`)

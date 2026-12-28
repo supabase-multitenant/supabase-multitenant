@@ -148,6 +148,44 @@ The panel: create the database named in `vault-staging/panel/panel.env`, then
 `pg_restore --no-owner` `vault-staging/panel/panel.dump` into it and start the panel with those
 secrets.
 
+### Changes the vault makes inside a running database
+
+To take a physical copy it adds one line to `/etc/postgresql/pg_hba.conf` (local socket only) and
+reloads the configuration; no restart. Undo, per project:
+
+    docker exec <slug>-db sed -i '/^local replication supabase_admin trust$/d' /etc/postgresql/pg_hba.conf
+    docker exec <slug>-db psql -U supabase_admin -d postgres -c 'select pg_reload_conf()'
+
+The next snapshot adds it again, so set `BACKUP_SCHEDULER_DISABLED=1` first to make the undo stick.
+The line is also gone after the container is recreated.
+
+### Point-in-time recovery
+
+Off until switched on per project:
+`POST /api/system/backups/run` with `{"pitr": "<slug>", "enabled": true}` (panel owner). A
+`<slug>-walreceiver` container streams the write-ahead log out of the running database; it is
+shipped to the vault every `BACKUP_CHECK_MINUTES` (default 15), which is how much can be lost with
+the machine. Needs one vault snapshot taken after it was switched on.
+
+It adds a loopback-only replication rule, the slot `smbt_wal` and a 2 GB cap on the log the slot may
+hold back. `{"enabled": false}` removes all of them and the container.
+
+To restore to a moment, restore the platform snapshot **and** the newest log snapshot, then run the
+script with `RECOVER_TO`:
+
+    restic -r <repository> restore latest --tag platform --target /restore
+    restic -r <repository> restore latest --tag wal --target /restore
+    RECOVER_TO='2026-01-31 14:05:00+00' scripts/vault-restore-project.sh /restore <slug> <new dir>
+
+### Drills of point-in-time recovery and a remote repository, 2026-12-28
+
+A new project had it switched on, a row written, the time noted, the row deleted and another
+written. The copy built from the vault at that time held the first row only. Switching it off left
+no rule, slot or container.
+
+Against a throwaway S3-compatible server: snapshot copy and a direct backup, `restic check
+--read-data` clean, and the restored platform snapshot identical file for file to the local one.
+
 ### Restore drill, 2026-12-28
 
 A copy of a scratch project was built from the vault alone and run next to the original.
@@ -162,8 +200,7 @@ A copy of a scratch project was built from the vault alone and run next to the o
 
 ## Not covered yet
 
-- **Off-host copy.** The repository is a setting, but no outside target is chosen yet, and only a
-  local repository has been run.
-- **Point-in-time recovery** (WAL archiving).
+- **Off-host copy.** The repository is a setting, but no outside target is chosen yet.
+- **Point-in-time recovery after a database restart** is handled by code but not yet exercised.
 - **A whole-platform rebuild on a second machine**, including the gateway and routes.
 - **Alerts** for a failed or missing backup.

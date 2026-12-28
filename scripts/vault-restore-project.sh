@@ -57,4 +57,5 @@ EOF
 fi
 
 cd "$compose"
-docker compose -p "$name" up -d db auth rest storage imgproxy
+# Not every project has every service.
+docker compose -p "$name" up -d $(docker compose -p "$name" config --services | grep -xE 'db|auth|rest|storage|imgproxy')
