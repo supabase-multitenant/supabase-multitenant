@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { runVault } from '@/lib/vault'
 import { prisma } from '@/lib/db'
 import { requirePanelOwner } from '@/lib/access'
 import {
@@ -32,6 +33,11 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json().catch(() => ({}))
     const includeStorage: boolean = body?.includeStorage === true
+
+    // `{"vault": true}`: only the encrypted platform snapshot, now.
+    if (body?.vault === true) {
+      return NextResponse.json(await runVault(await prisma.project.findMany({ select: { slug: true } })))
+    }
 
     const projects = await prisma.project.findMany({
       where: { status: 'active' },

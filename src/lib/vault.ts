@@ -186,8 +186,15 @@ export interface VaultRun {
   finishedAt: string
 }
 
+// One run at a time: they share the staging directory.
+let inFlight: Promise<VaultRun> | null = null
+
 /** Take one snapshot. A project that cannot be copied is reported, and does not stop the rest. */
-export async function runVault(projects: { slug: string }[]): Promise<VaultRun> {
+export function runVault(projects: { slug: string }[]): Promise<VaultRun> {
+  return (inFlight ??= snapshot(projects).finally(() => (inFlight = null)))
+}
+
+async function snapshot(projects: { slug: string }[]): Promise<VaultRun> {
   const paths = vaultPaths()
   const env = {
     ...process.env,
