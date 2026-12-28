@@ -1,3 +1,4 @@
+import { revokeByUser } from '@/lib/studio-session'
 import { createHash, randomBytes } from 'crypto'
 import { prisma } from './db'
 import { hashPassword } from './auth'
@@ -196,5 +197,6 @@ export async function consumeReset(params: {
     }),
   ])
 
+  revokeByUser(row!.userId)
   return { userId: row!.userId, email: row!.user.email }
 }

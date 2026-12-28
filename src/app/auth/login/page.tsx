@@ -92,13 +92,8 @@ export default function LoginPage() {
       } else {
         const params = new URLSearchParams(window.location.search)
         const next = params.get('next')
-        // On a project's Studio host, `/organizations` is a panel route that does not exist — it
-        // would be rewritten into the gateway and 404 inside Studio. Only the host root is a valid
-        // landing spot there, so default to it.
-        const onStudioHost =
-          typeof window !== 'undefined' && window.location.hostname.includes('-studio.')
         let destination = requestedPath(next) ?? DEFAULT_LANDING
-        if (!onStudioHost && requestedPath(next) === null) {
+        if (requestedPath(next) === null) {
           // Which default depends on the account: an ordinary member belongs in their organizations,
           // a platform administrator in the system view. The server decides, because it re-reads the
           // role from the database — and it decides from the session that was just created. If the
@@ -113,7 +108,12 @@ export default function LoginPage() {
             destination = DEFAULT_LANDING
           }
         }
-        router.push(onStudioHost ? '/' : destination)
+        // An API route (the Studio sign-in) answers with its own document, so load it for real.
+        if (destination.startsWith('/api/')) {
+          window.location.assign(destination)
+          return
+        }
+        router.push(destination)
         router.refresh()
       }
     } catch {

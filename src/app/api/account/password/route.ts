@@ -1,3 +1,4 @@
+import { revokeByUser } from '@/lib/studio-session'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { getSessionUser, hashPassword, verifyPassword } from '@/lib/auth'
@@ -62,6 +63,7 @@ export async function POST(request: NextRequest) {
 
     const hashed = await hashPassword(body.newPassword as string)
     await prisma.user.update({ where: { id: user.id }, data: { password: hashed } })
+    revokeByUser(user.id)
 
     await recordAudit({
       action: 'account.password_changed',

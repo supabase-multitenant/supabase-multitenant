@@ -5,9 +5,8 @@ import { resolveCookieDomain } from '@/lib/cookie-domain'
 const PLATFORM = 'https://fmhych0pt0irtksig4kciewg.213.47.80.26.sslip.io'
 
 describe('the live deployment', () => {
-  it('scopes the cookie to the parent so every Studio host shares the session', () => {
-    // This is what makes "Open Studio" stop asking a signed-in user to sign in again: the panel and
-    // `<slug>-studio.<same parent>` are siblings, and only a parent-scoped cookie reaches both.
+  it('names the parent that earlier releases scoped the session to', () => {
+    // Only used now to expire those cookies; the session itself stays on the panel host.
     expect(resolveCookieDomain({ authUrl: PLATFORM })).toBe('.213.47.80.26.sslip.io')
   })
 

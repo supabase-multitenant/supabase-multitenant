@@ -1,26 +1,8 @@
 /**
- * Which domain the session cookie belongs to (#27).
+ * The parent domain of the panel's host.
  *
- * The panel and every project's Studio are served from sibling hostnames under one parent —
- * `panel.<platform>` and `<slug>-studio.<platform>`. By default a cookie has no `Domain` attribute,
- * which makes it *host-only*: the browser sends it back to the panel and to nothing else. So a
- * signed-in user clicking "Open Studio" arrives at the Studio host with no session and is asked to
- * log in again, on a host they are already authenticated for. That is the whole of #27.
- *
- * Setting `Domain=<parent>` makes the one session valid across the platform's own hosts — the
- * single-sign-on behaviour the product needs — while still not being sent anywhere else.
- *
- * Two rules keep this from becoming a security problem:
- *
- *   1. The domain is only ever the host's parent, never a fixed string. Deriving it means a
- *      deployment on any domain gets the right cookie without hand-configuration.
- *   2. It is refused in every case where "the parent" is not a name we may write cookies for: a bare
- *      domain (its parent is a public suffix such as `.com`), a raw IP, localhost, and the common
- *      two-label public suffixes. Refusing falls back to host-only, which is the safe direction —
- *      the cost is asking the user to sign in again, not a mis-scoped cookie.
- *
- * `AUTH_COOKIE_DOMAIN` overrides everything, because no local heuristic replaces a real public
- * suffix list. Set it to the explicit domain, or to an empty string to force host-only.
+ * The session is host-only today. Earlier releases scoped it to this parent, and expiring such a
+ * cookie needs the same `Domain` it was set with, which is what this is still for.
  */
 
 /** Two-label public suffixes that would otherwise look like a safe parent. Not exhaustive — hence

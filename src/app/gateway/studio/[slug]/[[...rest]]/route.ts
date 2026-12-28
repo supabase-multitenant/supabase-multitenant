@@ -1,14 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { request as httpRequest } from 'node:http'
 import path from 'node:path'
-import { validateSession } from '@/lib/auth'
-import { SESSION_COOKIE_NAME } from '@/lib/session-cookie'
+import { auth } from '@/auth'
+import { canOpenStudio } from '@/lib/studio-access'
+import {
+  STUDIO_COOKIE,
+  STUDIO_STATE_COOKIE,
+  TICKET_TTL_MS,
+  randomToken,
+  readStudioSession,
+} from '@/lib/studio-session'
 import { prisma } from '@/lib/db'
 import { getProjectsBasePath } from '@/lib/paths'
 
 // App-level Studio gateway. Per-project Studio containers expose no auth of
-// their own; this is the single authenticated entry point. It validates the
-// panel admin session, then reverse-proxies to the target project's Studio.
+// their own; this is the single authenticated entry point. On a Studio host it
+// validates that project's Studio sign-in (see lib/studio-session.ts), on the
+// panel host the panel session; either way the user must have access to the
+// project. Then it reverse-proxies to the project's Studio.
 //
 // Usage (all methods proxied):
 //   /gateway/studio/<projectSlug>/<rest...>
@@ -23,16 +32,38 @@ interface RouteContext {
   params: Promise<{ slug: string; rest?: string[] }>
 }
 
-// Redirect to the panel login WITHOUT baking in the container's internal URL.
-// A relative Location resolves against whatever public host the browser used
-// (previously this emitted http://0.0.0.0:3000/... which is unreachable).
-function loginRedirect(_request: NextRequest, pathname: string): Response {
-  const next = encodeURIComponent(pathname)
-  return new Response(null, {
+/**
+ * No Studio sign-in yet: send a page load to the panel for a ticket. Anything else just fails.
+ */
+function startStudioSignIn(request: NextRequest, slug: string, path: string): Response {
+  const panel = (process.env.AUTH_URL ?? '').replace(/\/+$/, '')
+  const isPageLoad =
+    request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html')
+  if (!isPageLoad || !panel) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  // Ties the ticket to the browser that asked for it.
+  const state = request.cookies.get(STUDIO_STATE_COOKIE)?.value || randomToken()
+  const query = new URLSearchParams({ slug, state, next: path })
+  const response = new NextResponse(null, {
     status: 307,
-    headers: { location: `/auth/login?next=${next}` },
+    headers: { location: `${panel}/api/studio-auth/start?${query}`, 'cache-control': 'no-store' },
   })
+  // SameSite=None: a custom Studio domain receives the panel's form from another site.
+  response.cookies.set(STUDIO_STATE_COOKIE, state, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none',
+    path: '/',
+    maxAge: (TICKET_TTL_MS / 1000) * 20,
+  })
+  return response
 }
+
+// Paths the tenant's own listener routes to tenant-controlled or keyed services. Studio's browser
+// code calls those on the API host, never on its own, so they are not reachable through here.
+const NOT_STUDIO = new Set(['functions', 'storage', 'rest', 'realtime', 'graphql', 'pg', 'analytics', 'mcp'])
 
 /**
  * Proxy one request to the tenant's listener on the shared gateway.
@@ -88,10 +119,36 @@ async function gatewayRequest(
 async function handle(request: NextRequest, ctx: RouteContext): Promise<Response> {
   const { slug, rest } = await ctx.params
 
-  // App-level auth gate (the panel's own session).
-  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value
-  if (!token || !(await validateSession(token))) {
-    return loginRedirect(request, request.nextUrl.pathname)
+  const viaStudioHost = Boolean(request.headers.get('x-studio-gateway'))
+  if (rest?.some((part) => part === '..' || part === '.' || part.includes('/'))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  let userId: string
+  if (viaStudioHost) {
+    const id = request.cookies.get(STUDIO_COOKIE)?.value
+    const grant = id ? readStudioSession(id, slug) : null
+    if (!grant) {
+      const path = `/${(rest ?? []).map(encodeURIComponent).join('/')}${request.nextUrl.search}`
+      return startStudioSignIn(request, slug, path)
+    }
+    userId = grant.userId
+  } else {
+    const session = await auth()
+    if (!session?.user?.id) {
+      const next = encodeURIComponent(request.nextUrl.pathname)
+      return new Response(null, { status: 307, headers: { location: `/auth/login?next=${next}` } })
+    }
+    userId = session.user.id
+  }
+
+  // Checked on every request, so losing access closes an open Studio at once.
+  if (!(await canOpenStudio(userId, slug))) {
+    return NextResponse.json({ error: 'You do not have access to this Studio.' }, { status: 403 })
+  }
+
+  if (rest && NOT_STUDIO.has(rest[0].toLowerCase())) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
   const project = await prisma.project.findUnique({
@@ -128,7 +185,6 @@ async function handle(request: NextRequest, ctx: RouteContext): Promise<Response
   //
   // So if someone lands here by path (no injected header), send them to the host that works rather
   // than serving a page that cannot render.
-  const viaStudioHost = Boolean(request.headers.get('x-studio-gateway'))
   const studioHost = envMap.GW_STUDIO_HOST
   if (!viaStudioHost && studioHost) {
     const suffix = rest && rest.length ? `/${rest.join('/')}` : '/'
@@ -325,6 +381,8 @@ async function handle(request: NextRequest, ctx: RouteContext): Promise<Response
   upstream.headers.forEach((value, key) => {
     const k = key.toLowerCase()
     if (k === 'content-length' || k === 'connection' || k === 'content-encoding') return
+    // Studio needs no cookies, and nothing behind this proxy may plant one on the Studio host.
+    if (k === 'set-cookie') return
     // Keep redirects relative so the browser stays on the pretty subdomain.
     if (k === 'location' && value.startsWith('http')) {
       try {

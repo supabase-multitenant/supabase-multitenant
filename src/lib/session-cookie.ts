@@ -16,17 +16,23 @@
  * stale copies are cleared from browsers rather than left to linger.
  */
 
-/** The one name the panel and every service host read. */
-export const SESSION_COOKIE_NAME = 'smbt-session'
+/**
+ * The panel's session cookie. `__Host-` makes browsers enforce that it belongs to the panel host
+ * alone: no `Domain`, so no sibling host receives it or can plant one. The prefix needs HTTPS, so
+ * plain-HTTP development keeps the bare name.
+ */
+export const SESSION_COOKIE_NAME =
+  process.env.NODE_ENV === 'production' ? '__Host-smbt-session' : 'smbt-session'
 
 /**
  * Cookie names this application used before and no longer reads.
  *
- * Clearing them is hygiene, not security — nothing reads them any more. It stops a browser from
- * sending a dead 4 kB cookie on every request forever, and it makes the change visible in a session
- * list rather than leaving two session-shaped cookies side by side.
+ * Auth.js derives the token's encryption key from the cookie name, so a token issued under an old
+ * name is rejected under the current one too. Clearing them removes the stale copies.
  */
-export const LEGACY_SESSION_COOKIE_NAMES = ['session', 'next-auth.session-token'] as const
+export const LEGACY_SESSION_COOKIE_NAMES = ['session', 'next-auth.session-token', 'smbt-session'].filter(
+  (name) => name !== SESSION_COOKIE_NAME
+)
 
 /**
  * Which names among those presented should be expired on the way out.
