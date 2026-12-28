@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
-import { getBackupsBasePath, getProjectsBasePath } from './paths'
+import { getBackupsBasePath, getCoreBasePath, getProjectsBasePath } from './paths'
 import { must, run } from './shell'
 
 export const VAULT_KEEP = ['--keep-daily', '14', '--keep-weekly', '8']
@@ -62,7 +62,8 @@ export function vaultPaths(env: Record<string, string | undefined> = process.env
 export function snapshotArgs(
   paths: VaultPaths,
   projectsPath: string,
-  runningSlugs: string[]
+  runningSlugs: string[],
+  extraPaths: string[] = []
 ): string[] {
   return [
     'backup',
@@ -77,6 +78,7 @@ export function snapshotArgs(
     paths.staging,
     projectsPath,
     path.join(paths.data, 'shared'),
+    ...extraPaths,
   ]
 }
 
@@ -222,10 +224,14 @@ async function snapshot(projects: { slug: string }[]): Promise<VaultRun> {
     if ((await run('restic', ['cat', 'config'], { env })).code !== 0) {
       await must('creating the vault', 'restic', ['init'], { env })
     }
+    // The compose files and gateway templates the panel was running with. Without them a rebuilt
+    // machine has no gateway to write, and would fetch whatever upstream has by then.
+    const core = path.join(getCoreBasePath(), 'docker')
+    const extra = await fs.access(core).then(() => [core], () => [])
     const output = await must(
       'snapshot',
       'restic',
-      [...snapshotArgs(paths, getProjectsBasePath(), running), '--json'],
+      [...snapshotArgs(paths, getProjectsBasePath(), running, extra), '--json'],
       { env }
     )
     const summary = output

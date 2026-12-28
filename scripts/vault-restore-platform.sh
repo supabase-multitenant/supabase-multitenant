@@ -25,6 +25,10 @@ mkdir -p /data/projects
 tar --xattrs --xattrs-include='user.*' -C "$restored/data/shared" -cf - . |
   { mkdir -p /data/shared && tar --xattrs --xattrs-include='user.*' -C /data/shared -xf -; }
 
+[ -f "$restored/data/core/docker/docker-compose.yml" ] || { echo "no core compose files in the snapshot" >&2; exit 1; }
+mkdir -p /data/core
+cp -a "$restored/data/core/docker" /data/core/docker
+
 for dir in "$restored"/data/projects/*/; do
   slug=$(basename "$dir")
   echo "== project $slug"

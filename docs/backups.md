@@ -186,6 +186,19 @@ no rule, slot or container.
 Against a throwaway S3-compatible server: snapshot copy and a direct backup, `restic check
 --read-data` clean, and the restored platform snapshot identical file for file to the local one.
 
+### Rebuilding the whole platform on a new machine
+
+Needs Docker with compose, GNU tar, restic, a checkout of this repository, the repository address
+and the vault key:
+
+    restic -r <repository> restore latest --tag platform --target /restore
+    sudo scripts/vault-restore-platform.sh /restore
+
+It brings up each project's database and core services, the panel with its data and secrets, and
+the shared gateway, on the machine's own Docker. Then sign in to the panel, call
+`POST /api/gateway/sync`, and deploy each project to start its optional services. Public host names,
+TLS and DNS are the reverse proxy's job and are not part of it.
+
 ### Restore drill, 2026-12-28
 
 A copy of a scratch project was built from the vault alone and run next to the original.
