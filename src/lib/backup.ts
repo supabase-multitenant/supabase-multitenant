@@ -446,6 +446,10 @@ export async function createDatabaseBackup(
  * The storage volume is a host path bind-mounted into the storage container, so
  * it is archived directly — no exec into a container and no named volume needed.
  */
+// The storage service keeps each file's content type in extended attributes; without these flags
+// an archive restores files it can no longer serve.
+export const XATTRS = ['--xattrs', '--xattrs-include=user.*']
+
 export async function createStorageBackup(project: {
   id: string
   slug: string
@@ -484,7 +488,7 @@ export async function createStorageBackup(project: {
     throw new Error(`Storage volume not found for ${project.slug}: ${volumePath}`)
   }
 
-  const { code, stderr } = await run('tar', ['czf', filePath, '-C', volumePath, '.'])
+  const { code, stderr } = await run('tar', [...XATTRS, '-czf', filePath, '-C', volumePath, '.'])
 
   if (code !== 0) {
     await fs.rm(filePath, { force: true })
@@ -737,7 +741,7 @@ export async function restoreStorageBackup(
   const volumePath = path.join(getProjectVolumesPath(target.slug), 'storage')
   await fs.mkdir(volumePath, { recursive: true })
 
-  const { code, stderr } = await run('tar', ['xzf', backup.filePath, '-C', volumePath])
+  const { code, stderr } = await run('tar', [...XATTRS, '-xzf', backup.filePath, '-C', volumePath])
   if (code !== 0) throw new Error(`Storage restore failed for ${target.slug}: ${stderr.slice(-400)}`)
 
   // The archive preserves the SOURCE's tenant directory (`<bucket>/<source-slug>/...`), but the

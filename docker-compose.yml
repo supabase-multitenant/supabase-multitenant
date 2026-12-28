@@ -40,6 +40,14 @@ services:
       APP_NAME: ${APP_NAME:-Supabase Multitenant}
       APP_URL: http://localhost:3000
       DATA_PATH: /data
+      # The encrypted platform backup. Repository: any restic repository (local path, sftp:, s3:,
+      # b2:), default /data/backup-vault. Key: generated on first use when empty.
+      BACKUP_VAULT_REPOSITORY: ${BACKUP_VAULT_REPOSITORY:-}
+      BACKUP_VAULT_KEY: ${BACKUP_VAULT_KEY:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
+      B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
       SUPABASE_CORE_REPO_URL: ${SUPABASE_CORE_REPO_URL:-https://github.com/supabase/supabase}
       # Optional: one real SMTP account for every project's auth mail. All five of
       # HOST/PORT/USER/PASS/FROM must be set or it is ignored (see src/lib/platform-smtp.ts).

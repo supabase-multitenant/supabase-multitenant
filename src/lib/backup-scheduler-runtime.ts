@@ -19,15 +19,31 @@ import {
   DEFAULT_BACKUP_INTERVAL_HOURS,
   projectsDueForBackup,
 } from '@/lib/backup-scheduler'
+import { lastVaultRun, runVault } from '@/lib/vault'
 
 let started = false
 let running = false
 const lastFailed = new Map<string, number>()
 
+/** The encrypted platform snapshot, on the same interval as the project backups. */
+async function vaultIfDue(intervalMs: number): Promise<void> {
+  if (Date.now() - (await lastVaultRun()) < intervalMs) return
+  try {
+    const projects = await prisma.project.findMany({ select: { slug: true } })
+    const result = await runVault(projects)
+    console.log(`[vault] snapshot ${result.snapshot.slice(0, 8)}: ${result.projects.length} databases`)
+    for (const failure of result.failed) console.error(`[vault] ${failure.slug}: ${failure.error}`)
+  } catch (error) {
+    console.error(`[vault] failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
 export async function backupPass(intervalMs: number): Promise<void> {
   if (running) return
   running = true
   try {
+    await vaultIfDue(intervalMs)
+
     const projects = await prisma.project.findMany({
       where: { status: 'active' },
       select: { id: true, slug: true },
