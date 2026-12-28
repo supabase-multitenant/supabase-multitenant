@@ -17,6 +17,10 @@ describe('reconciling the postgres role password', () => {
     expect(statement).toBe("alter role postgres with password 'x''; drop table users; --'")
   })
 
+  it('names the role it repairs', () => {
+    expect(alterPostgresPasswordStatement('abc', 'supabase_admin')).toBe("alter role supabase_admin with password 'abc'")
+  })
+
   it('refuses an empty password rather than locking the role out', () => {
     expect(() => alterPostgresPasswordStatement('')).toThrow(TenantDbAuthError)
   })

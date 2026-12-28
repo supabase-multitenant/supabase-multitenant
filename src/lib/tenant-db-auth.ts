@@ -7,7 +7,10 @@ import { tenantContainerName } from './gateway'
 const execAsync = promisify(exec)
 
 /**
- * Keep the tenant cluster's `postgres` password equal to the one the project is configured with.
+ * Keep the tenant cluster's `postgres` and `supabase_admin` passwords equal to the one the project
+ * is configured with. `meta`, the pooler and dumps log in as `postgres`; realtime, analytics and the
+ * pooler's own store log in as `supabase_admin`. Repairing only the first left a project whose
+ * realtime, added months later, restarted for ever.
  *
  * `postgres` is the role Studio's `meta` service authenticates as (and the pooler, and dumps), and
  * its password comes from `POSTGRES_PASSWORD` — the same value in the project's `.env`. The two can
@@ -36,9 +39,12 @@ export class TenantDbAuthError extends Error {
 }
 
 /** A password as a SQL literal (single quotes doubled); the statement never goes through argv. */
-export function alterPostgresPasswordStatement(password: string): string {
+export const PASSWORD_ROLES = ['postgres', 'supabase_admin'] as const
+export type PasswordRole = (typeof PASSWORD_ROLES)[number]
+
+export function alterPostgresPasswordStatement(password: string, role: PasswordRole = 'postgres'): string {
   if (password.length === 0) throw new TenantDbAuthError('Refusing to set an empty password')
-  return `alter role postgres with password '${password.replace(/'/g, "''")}'`
+  return `alter role ${role} with password '${password.replace(/'/g, "''")}'`
 }
 
 async function docker(args: string, timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
@@ -48,6 +54,23 @@ async function docker(args: string, timeoutMs: number): Promise<{ stdout: string
 export interface TenantDbAuthResult {
   status: 'ok' | 'repaired' | 'skipped'
   detail: string
+}
+
+/** A password changed inside a project's database is always on the record. Never blocks the repair. */
+async function auditRepair(slug: string, roles: PasswordRole[]): Promise<void> {
+  try {
+    const [{ prisma }, { recordAudit }] = await Promise.all([import('./db'), import('./access')])
+    const project = await prisma.project.findUnique({ where: { slug } })
+    await recordAudit({
+      action: 'project.database.password.realigned',
+      organizationId: project?.organizationId,
+      targetType: 'project',
+      targetId: project?.id ?? slug,
+      metadata: { roles },
+    })
+  } catch (error) {
+    console.warn(`Could not record the password repair for ${slug}:`, error)
+  }
 }
 
 /**
@@ -84,39 +107,44 @@ export async function ensureTenantPostgresPassword(
     throw new TenantDbAuthError(`Cannot determine the database address of ${db}`, [port, address])
   }
 
-  const probe = (pw: string) =>
+  const probe = (role: PasswordRole) =>
     docker(
-      `exec -e PGPASSWORD=${JSON.stringify(pw)} ${db} psql -h ${address} -p ${port} -U postgres ` +
+      `exec -e PGPASSWORD=${JSON.stringify(password)} ${db} psql -h ${address} -p ${port} -U ${role} ` +
         `-d postgres -tAc "select 1"`,
       timeoutMs
     )
       .then(() => true)
       .catch(() => false)
 
-  if (await probe(password)) return { status: 'ok', detail: 'the cluster accepts the configured password' }
+  const repaired: PasswordRole[] = []
+  for (const role of PASSWORD_ROLES) {
+    if (await probe(role)) continue
 
-  // Repair as the superuser, with the statement on stdin so the password never reaches argv.
-  const repair = await runWithStdin(
-    'docker',
-    ['exec', '-i', db, 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
-    alterPostgresPasswordStatement(password),
-    { timeoutMs }
-  )
-  if (repair.code !== 0 || !/ALTER ROLE/i.test(repair.stdout + repair.stderr)) {
-    throw new TenantDbAuthError(
-      `Could not align the postgres role password for ${slug} with its configuration`,
-      [repair.stderr.trim() || repair.stdout.trim()]
+    // Repair as the superuser, with the statement on stdin so the password never reaches argv.
+    const repair = await runWithStdin(
+      'docker',
+      ['exec', '-i', db, 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+      alterPostgresPasswordStatement(password, role),
+      { timeoutMs }
     )
+    if (repair.code !== 0 || !/ALTER ROLE/i.test(repair.stdout + repair.stderr)) {
+      throw new TenantDbAuthError(
+        `Could not align the ${role} role password for ${slug} with its configuration`,
+        [repair.stderr.trim() || repair.stdout.trim()]
+      )
+    }
+    if (!(await probe(role))) {
+      throw new TenantDbAuthError(
+        `The ${role} role for ${slug} still rejects the configured password after the repair`
+      )
+    }
+    repaired.push(role)
   }
 
-  if (!(await probe(password))) {
-    throw new TenantDbAuthError(
-      `The postgres role for ${slug} still rejects the configured password after the repair`
-    )
-  }
-
+  if (repaired.length === 0) return { status: 'ok', detail: 'the cluster accepts the configured password' }
+  await auditRepair(slug, repaired)
   return {
     status: 'repaired',
-    detail: 'the cluster stored a different password than the project config: realigned it',
+    detail: `the cluster stored a different password than the project config for ${repaired.join(', ')}: realigned`,
   }
 }

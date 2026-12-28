@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { ensureTenantPostgresPassword } from '@/lib/tenant-db-auth'
 import path from 'node:path'
 import { prisma } from '@/lib/db'
 import { recordAudit, requireProjectPermission } from '@/lib/access'
@@ -108,6 +109,17 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
       { error: error instanceof Error ? error.message : 'Failed to add services to the compose' },
       { status: 500 }
     )
+  }
+
+  // A service added now may be the first to log in as a role whose password has drifted, so
+  // reconcile before it starts. The database is already running for any project that can get here.
+  try {
+    const password = await prisma.projectEnvVar.findUnique({
+      where: { projectId_key: { projectId: id, key: 'POSTGRES_PASSWORD' } },
+    })
+    if (password) await ensureTenantPostgresPassword(project.slug, password.value)
+  } catch (error) {
+    console.warn('services: could not reconcile the database passwords:', error)
   }
 
   let result
