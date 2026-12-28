@@ -148,10 +148,16 @@ def collect(state):
     if not any(c['name'] == 'smbt-shared-gateway' and c['state'] == 'running' for c in all_containers):
         problems['platform/gateway'] = 'the shared gateway is not running'
 
+    if os.path.exists(f'{SHARED}/pooler.json'):
+        wanted = ['smbt-pooler', 'smbt-pooler-meta', *(f'smbt-relay-{slug}' for slug in active)]
+        for name in wanted:
+            if not any(c['name'] == name and c['state'] == 'running' for c in all_containers):
+                problems[f'platform/pooler/{name}'] = f'{name} is not running'
+
     # Restart loops, on the platform's own containers only.
     ours = [c['name'] for c in all_containers
             if c['project'] in rows or PANEL_APP in c['name'] or c['name'] == 'smbt-shared-gateway'
-            or c['name'].endswith('-walreceiver')]
+            or c['name'].endswith('-walreceiver') or c['name'].startswith(('smbt-pooler', 'smbt-relay-'))]
     counts = {}
     if ours:
         _, out = docker('inspect', '-f', '{{.Name}} {{.RestartCount}} {{.State.Status}}', *ours)
@@ -177,7 +183,7 @@ def collect(state):
         if count > state.get('kills', {}).get(name, count):
             state.setdefault('killed_at', {})[name] = time.time()
     for name, at in list(state.get('killed_at', {}).items()):
-        if time.time() - at < 3600:  # reported once, over an hour after the last kill
+        if name in kills and time.time() - at < 3600:  # reported once, over an hour after the last kill
             problems[f'platform/memory-kill/{name}'] = f'{name} had a process killed for lack of memory'
         else:
             del state['killed_at'][name]

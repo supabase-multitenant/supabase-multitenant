@@ -711,6 +711,12 @@ export async function deployProject(projectId: string) {
         } catch (grantsError) {
           console.warn('Could not reconcile the public schema grants:', grantsError)
         }
+        try {
+          const { addToPooler, poolerEnabled } = await import('./pooler')
+          if (await poolerEnabled()) await addToPooler(project.slug)
+        } catch (poolerError) {
+          console.warn('Could not register the project on the pooler:', poolerError)
+        }
         const ports = Object.entries(synced.ports)
           .map(([tenantSlug, port]) => `${tenantSlug}:${port}`)
           .join(', ')
@@ -810,6 +816,14 @@ export async function deleteProject(projectId: string) {
 
     const projectDir = path.join(getProjectsBasePath(), project.slug)
     const dockerDir = path.join(projectDir, 'docker')
+
+    // The pooler's relay is attached to the project's network, which could then not be removed.
+    try {
+      const { removeFromPooler } = await import('./pooler')
+      await removeFromPooler(project.slug)
+    } catch (error) {
+      console.warn(`Could not remove ${project.slug} from the pooler:`, error)
+    }
 
     // The log receiver sits in the database's network and is not part of the compose project.
     try {
