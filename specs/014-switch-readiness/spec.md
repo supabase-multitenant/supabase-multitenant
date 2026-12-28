@@ -35,6 +35,10 @@ Cause of the realtime fault: that database kept another password than the projec
 for `supabase_admin`; an earlier repair realigned only `postgres`, and realtime, added later, was
 the first to use the other role. Details: [docs/alerts.md](../../docs/alerts.md).
 
+Audit log gap: the repair of `project101` was run once from the host, shortly before 2026-12-28 15:27 UTC,
+before the panel release that records such repairs was deployed. It changed the `supabase_admin`
+password to the already configured one and has no audit-log row.
+
 ## 4. Running it
 
 Open: limits per project; creation time and memory; a realtime subscription end to end; recovery
