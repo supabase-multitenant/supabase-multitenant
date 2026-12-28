@@ -109,3 +109,21 @@ describe('the router file for a tenant', () => {
     expect((yaml.match(/10\.0\.2\.1:11131/g) || []).length).toBe(1)
   })
 })
+
+describe('what the public API host serves', () => {
+  const yaml = buildTenantRouterConfig({
+    slug: 'abc',
+    baseDomain: 'example.test',
+    publishedPort: 11131,
+    customApiDomain: 'api.customer.test',
+  })
+  const httpsRules = yaml.split('\n').filter((l) => l.includes('rule:') && l.includes('PathPrefix'))
+
+  it('limits both API hosts to the Supabase API paths', () => {
+    expect(httpsRules).toHaveLength(2)
+    for (const rule of httpsRules) {
+      expect(rule).toContain('PathPrefix(`/rest/v1`)')
+      for (const admin of ['`/pg', '`/mcp', '`/api', '`/`']) expect(rule).not.toContain(admin)
+    }
+  })
+})

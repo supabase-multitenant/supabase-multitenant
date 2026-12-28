@@ -125,6 +125,17 @@ export function tenantRouterFileName(slug: string): string {
   return `${slug}.yml`
 }
 
+/** The paths of a project's API host that are reachable from outside. */
+export const PUBLIC_API_PATHS = [
+  '/auth/v1',
+  '/rest/v1',
+  '/graphql/v1',
+  '/storage/v1',
+  '/realtime/v1',
+  '/functions/v1',
+  '/.well-known/',
+]
+
 /**
  * The router file for one tenant.
  *
@@ -157,6 +168,10 @@ export function buildTenantRouterConfig(input: {
   const redirect = `${slug}-redirect`
   const studioHeader = `${slug}-studio-hdr`
 
+  // Only the Supabase API is public. The tenant's listener also answers for Studio and the database
+  // admin service (for the panel's proxy, over the host port), and those stay off the internet.
+  const apiPaths = `(${PUBLIC_API_PATHS.map((p) => `PathPrefix(\`${p}\`)`).join(' || ')})`
+
   // A custom API domain is an extra Host in front of the same tenant listener, so the Host header
   // Envoy sees is the custom one. That listener only accepts it because the tenant's gateway input
   // carries customDomains too (see tenantInputsFromProjects).
@@ -170,7 +185,7 @@ export function buildTenantRouterConfig(input: {
     ${slug}-api-custom-https:
       entryPoints: [https]
       service: ${slug}-api
-      rule: Host(\`${input.customApiDomain}\`)
+      rule: Host(\`${input.customApiDomain}\`) && ${apiPaths}
       tls: { certResolver: letsencrypt }`
     : ''
 
@@ -199,7 +214,7 @@ export function buildTenantRouterConfig(input: {
     ${slug}-api-https:
       entryPoints: [https]
       service: ${slug}-api
-      rule: Host(\`${apiHost}\`)
+      rule: Host(\`${apiHost}\`) && ${apiPaths}
       tls: { certResolver: letsencrypt }
     ${slug}-studio-http:
       entryPoints: [http]
