@@ -174,11 +174,10 @@ export async function addToPooler(slug: string): Promise<void> {
   const relay = relayName(slug)
   if ((await state(relay)) !== 'running') {
     await run('docker', ['rm', '-f', relay])
-    const subnet = await must('pooler network', 'docker', ['network', 'inspect', '-f', '{{(index .IPAM.Config 0).Subnet}}', POOLER_NETWORK])
-    const prefix = subnet.trim().split('.').slice(0, 2).join('.') + '.'
-    // Listen on the address in the pooler's network only, so the project's own containers cannot use it.
+    // Listen on the one address that leads to the pooler, so the project's own containers cannot
+    // use the relay. If the pooler is not up yet the relay exits and Docker starts it again.
     const listen =
-      `ip=$(ip -4 -o addr | tr -s ' ' | cut -d' ' -f4 | cut -d/ -f1 | grep '^${prefix.replace(/\./g, '\\.')}'); ` +
+      `ip=$(ip route get $(getent hosts ${POOLER} | cut -d' ' -f1) | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p'); ` +
       `[ -n "$ip" ] && exec socat TCP-LISTEN:${RELAY_PORT},bind=$ip,fork,reuseaddr TCP:${db}:${port}`
     await must(`${slug}: relay`, 'docker', [
       'create', '--name', relay, '--restart', 'unless-stopped', '--network', POOLER_NETWORK,
@@ -186,6 +185,8 @@ export async function addToPooler(slug: string): Promise<void> {
     ])
     await must(`${slug}: relay network`, 'docker', ['network', 'connect', `${slug}_default`, relay])
     await must(`${slug}: relay start`, 'docker', ['start', relay])
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    if ((await state(relay)) !== 'running') throw new Error(`${slug}: the relay did not stay up`)
   }
   await api('PUT', slug, {
     tenant: {
