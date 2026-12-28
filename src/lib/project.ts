@@ -13,6 +13,7 @@ import { removeProjectTraefikConfig } from './traefik'
 import { getCoreBasePath, getProjectsBasePath } from './paths'
 import { composeEnv } from './compose-env'
 import { ensureTenantPostgresPassword } from './tenant-db-auth'
+import { withResourceLimits } from './resource-limits'
 import { ensurePublicSchemaGrants } from './tenant-schema-grants'
 import { slimProjectCompose, PER_PROJECT_OPTIONAL, type OptionalService } from './slim-compose'
 import { serializeEnabledGroups, ENABLED_SERVICES_KEY } from './service-groups'
@@ -281,7 +282,7 @@ export async function createProject(
       keepExtra: [...RETAINED_SHARED_SERVICES],
       optional: requestedOptional,
     })
-    dockerComposeContent = slimmed.compose
+    dockerComposeContent = withResourceLimits(slimmed.compose)
     console.log(
       `Project ${slug}: gateway slot ${slot.slot} (listener ${slot.listenerPort} -> published ${slot.publishedPort}); ` +
         `kept ${slimmed.kept.join(', ')}; removed ${slimmed.removed.join(', ')}`
