@@ -14,7 +14,7 @@ import { getCoreBasePath, getProjectsBasePath } from './paths'
 import { composeEnv } from './compose-env'
 import { ensureTenantPostgresPassword } from './tenant-db-auth'
 import { withResourceLimits } from './resource-limits'
-import { ensurePublicSchemaGrants } from './tenant-schema-grants'
+import { ensureDatabaseGrants, ensurePublicSchemaGrants } from './tenant-schema-grants'
 import { slimProjectCompose, PER_PROJECT_OPTIONAL, type OptionalService } from './slim-compose'
 import { serializeEnabledGroups, ENABLED_SERVICES_KEY } from './service-groups'
 import { slotFromEnv, tenantSlot } from './tenant-gateway'
@@ -708,6 +708,7 @@ export async function deployProject(projectId: string) {
         try {
           const grants = await ensurePublicSchemaGrants(project.slug)
           if (grants.repaired) console.log(`Public schema grants for ${project.slug}: ${grants.detail}`)
+          await ensureDatabaseGrants(project.slug)
         } catch (grantsError) {
           console.warn('Could not reconcile the public schema grants:', grantsError)
         }

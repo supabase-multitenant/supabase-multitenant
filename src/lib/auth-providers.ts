@@ -17,12 +17,15 @@ export interface AuthProviderInfo {
 }
 
 /**
- * Providers whose GoTrue configuration is exactly client id + secret. Apple (a signed-JWT secret),
- * Azure (a tenant URL) and the OIDC family need more than that and are deliberately not offered
- * here until the screen can ask for the extra field.
+ * Providers whose GoTrue configuration is exactly client id + secret. Azure (a tenant URL) and the
+ * OIDC family need more than that and are deliberately not offered here until the screen can ask
+ * for the extra field.
  */
 export const AUTH_PROVIDERS: AuthProviderInfo[] = [
   { id: 'google', label: 'Google', consoleUrl: 'https://console.cloud.google.com/apis/credentials' },
+  // Apple's "secret" is a signed token the account owner generates there, valid six months at most.
+  { id: 'apple', label: 'Apple', consoleUrl: 'https://developer.apple.com/account/resources/identifiers/list' },
+  { id: 'facebook', label: 'Facebook', consoleUrl: 'https://developers.facebook.com/apps/' },
   { id: 'github', label: 'GitHub', consoleUrl: 'https://github.com/settings/developers' },
   { id: 'gitlab', label: 'GitLab', consoleUrl: 'https://gitlab.com/-/user_settings/applications' },
   { id: 'discord', label: 'Discord', consoleUrl: 'https://discord.com/developers/applications' },

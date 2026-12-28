@@ -53,3 +53,24 @@ export async function ensurePublicSchemaGrants(slug: string): Promise<GrantsResu
     return { repaired: false, detail: error instanceof Error ? error.message : 'grants error' }
   }
 }
+
+/**
+ * `create schema` for `postgres`, as on hosted Supabase. The image grants it on a database named
+ * `postgres` only, and a project's database has another name. Kept apart from the `public` grants:
+ * re-running those would undo revokes an application made on its own tables.
+ */
+export const DATABASE_GRANTS = `do $$ begin
+  execute format('grant create on database %I to postgres, dashboard_user', current_database());
+end $$;
+`
+
+export async function ensureDatabaseGrants(slug: string): Promise<void> {
+  const container = tenantContainerName(slug, 'db')
+  const result = await runWithStdin(
+    'docker',
+    ['exec', '-i', container, 'psql', '-U', 'supabase_admin', '-d', 'supabase_multitenant', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+    DATABASE_GRANTS,
+    { timeoutMs: 30_000 }
+  )
+  if (result.code !== 0) throw new Error(`database grants failed: ${result.stderr.trim().slice(0, 160)}`)
+}
