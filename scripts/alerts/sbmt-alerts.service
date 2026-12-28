@@ -1,0 +1,8 @@
+[Unit]
+Description=Supabase Multitenant health checks (dry run)
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.local/share/sbmt-alerts/env
+ExecStart=/usr/bin/python3 %h/.local/share/sbmt-alerts/alert-check.py
+TimeoutStartSec=280

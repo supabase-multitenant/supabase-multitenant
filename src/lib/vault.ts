@@ -183,6 +183,8 @@ export async function shipWal(): Promise<boolean> {
   if ((await run('restic', ['cat', 'config'], { env })).code !== 0) return false
   await must('log snapshot', 'restic', ['backup', '--tag', 'wal', directory], { env })
   await must('pruning log snapshots', 'restic', ['forget', '--tag', 'wal', '--keep-within', '14d', '--prune'], { env })
+  // Read by the alert checks: a shipment that quietly stops must not go unnoticed.
+  await fs.writeFile(path.join(paths.data, 'shared', 'wal-shipped.json'), JSON.stringify({ finishedAt: new Date().toISOString() }))
   return true
 }
 
