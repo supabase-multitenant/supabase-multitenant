@@ -48,8 +48,11 @@ password to the already configured one and has no audit-log row.
 | Limits per project | proven for new projects | memory and CPU caps; under 67 clients plus three large sorts no process was killed |
 | Reboot | proven in a virtual machine | rebuilt platform rebooted: 25 containers back in the same states, sign-in, file and data API work |
 | Upgrade with a way back | proven | older versions and back; a version that fails its health check is reverted by itself, data intact |
-| **Limits and upgrade on existing projects** | **open** | with the first upgrade of each |
-| **Direct database connection** | **open** | |
+| Limits on existing projects | proven | the three test projects, one at a time: recreated once, image versions unchanged, sign-in, data API, stored file, Studio, realtime row events and log stream as before; nothing above 40 % of its cap at rest |
+| Direct database connection | proven on loopback | shared pooler, `postgres.<project>`: session mode with verified TLS from psql and Node, named prepared statements; plaintext and another project's password refused; unreachable from a project's containers |
+| **Upgrade to a version newer than today's core** | **open** | only older-and-back and two failing versions are tested; prove on a throwaway when the core next moves |
+| **Database cap settable per project** | **open** | 2 GB may be too small for a large application; decide from its real load before the switch |
+| **Direct database from outside the host** | **open** | needs the owner's yes, a real certificate, and a pool size decided from real load (now 15 per project) |
 | **Own domain with TLS** | **open** | name choice and DNS are the owner's |
 
 What the database cap costs: a query that needs more than the cap has processes killed, the project
