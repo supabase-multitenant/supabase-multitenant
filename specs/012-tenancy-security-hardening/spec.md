@@ -90,6 +90,21 @@ Signing up creates a personal account, and every project belongs to one. This re
 - A step-up window expiring mid-operation: the operation fails cleanly, with no partial effect.
 - A revoked invitation that has already been accepted: revocation doesn't remove the member. That's member removal.
 
+## Verified isolation (2026-12-28, live)
+
+Fixed and proven on the running panel (d7b0501, e30a36c, 8babd9c):
+
+| Guarantee | How it was proven |
+| --- | --- |
+| The panel session stays on the panel host (`__Host-`, no `Domain`); sessions issued before are refused | cookie attributes; a token minted the old way gets 401, a control token 200 |
+| A Studio host has its own sign-in: one-use ticket (30 s), one user, one project, never in a URL | replay, other-project and sign-out cases all refused; opened in headless Chrome |
+| Studio needs access to the project and the `db:sql` permission | outsider and read-only role get 403 |
+| Writes from another origin are refused | 403 from a project host, a Studio host and `null` |
+| A project's public API host serves only the Supabase API | admin paths unrouted; REST, Auth and Storage answer |
+| One project's keys do not work on another | anon and service key rejected by REST, Auth, Storage, meta |
+| A user of another organization cannot reach a project through the panel API | 49 requests; only the panel's own domain setting readable |
+| Edge functions cannot open another project's database, meta or Studio, or the panel or its database | connection probe from a test function |
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
