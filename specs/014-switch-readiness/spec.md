@@ -70,3 +70,29 @@ Open.
 ## Before paying clients
 
 Second factor, second host or a written recovery plan, load test, audit log review.
+
+## 6. Moving an application (step 5)
+
+Tool `scripts/move/move.py`, how to use it in `docs/move.md`. Rehearsed on 2026-12-28 with invented data:
+two throwaway projects, the old side reached like a hosted one (`postgres` over TLS through the pooler),
+53 tables, 155 000 rows (174 MB), 400 users, 220 files.
+
+| Proven | Result |
+|---|---|
+| Move, verify, use the new side, move back | all checks pass on each side; rows and files identical |
+| Writes made after the switch | carried back |
+| Frozen side | writes, sign-ins and uploads refused; writable again after unfreeze |
+| Downtime, freeze to verified, same host | 1 min 40 s to 2 min 30 s each way, over several runs |
+
+Not proven: a real hosted source (rights of its `postgres` role, copy over the internet), real OAuth
+round trips, custom sign-in providers.
+
+Found and fixed by the rehearsal: a project's `postgres` could not `create schema`; unfreezing must not
+need table ownership; a vault secret's id is part of its encryption; emptying `public` must not hand back
+revoked access.
+
+### A change inside project databases, and its undo
+
+A deploy now runs `grant create on database <db> to postgres, dashboard_user`, as hosted Supabase has it.
+New projects get it at once; an existing project only when it is deployed again. Undo, as `supabase_admin`:
+`revoke create on database <db> from postgres, dashboard_user;`

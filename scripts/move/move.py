@@ -11,6 +11,7 @@
 
 The config is a JSON file with secrets (keep it mode 0600):
     {"source": {"db": {...}, "api_url": "https://…", "service_key": "…"}, "target": {…}}
+    "rewrite_urls": true at the top level changes stored file addresses from one side's to the other's.
     db is {"container": "<name>"} for a database on this host, or
     {"host":…,"port":…,"user":…,"password":…,"dbname":…,"sslmode":"require"}
 Nothing is written to disk; passwords are passed in the environment, not on command lines.
@@ -108,6 +109,19 @@ def privileges(side, what):
     checks = ' and '.join(f"has_table_privilege(c.oid, {literal(p)})" for p in what)
     return {r['t'] for r in side.rows("select n.nspname||'.'||c.relname t from pg_class c join pg_namespace n "
                                       f"on n.oid=c.relnamespace where c.relkind in ('r','p') and {checks}")}
+
+
+def select_list(source, table, cols, rewrite):
+    """The columns to read from a table, with file addresses of the source turned into the target's."""
+    if not rewrite or table.startswith('storage.'):
+        return ', '.join(map(quote, cols))
+    old, new = map(literal, rewrite)
+    types = {r['a']: r['t'] for r in source.rows(
+        "select attname a, format_type(atttypid, atttypmod) t from pg_attribute where attnum > 0 and not attisdropped "
+        f"and attrelid = {literal(table_name(table))}::regclass and format_type(atttypid, atttypmod) ~ '^(text|character|jsonb?)'")}
+    return ', '.join(
+        f'case when strpos({quote(c)}::text, {old}) > 0 then replace({quote(c)}::text, {old}, {new})::{types[c]} '
+        f'else {quote(c)} end as {quote(c)}' if c in types else quote(c) for c in cols)
 
 
 def data_tables(source, target):
@@ -219,16 +233,66 @@ def unfreeze(source):
     log(f'writes allowed again on the {source.name}')
 
 
+# `public` is emptied, not dropped: a hosted project's `postgres` cannot always drop it.
+EMPTY_PUBLIC = """do $move$
+declare statements text[]; s text;
+begin
+  -- All names are worked out before the first drop: a cascade removes things still on the list.
+  select coalesce(array_agg(statement), '{}') into statements from (
+    select format('drop %s if exists %s cascade', case c.relkind when 'v' then 'view' when 'm' then 'materialized view'
+             when 'S' then 'sequence' when 'f' then 'foreign table' else 'table' end, c.oid::regclass) as statement
+      from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+       and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+    union all
+    select format('drop routine if exists %s cascade', p.oid::regprocedure)
+      from pg_proc p where p.pronamespace = 'public'::regnamespace
+       and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype in ('e', 'i'))
+    union all
+    select format('drop type if exists %s cascade', t.oid::regtype)
+      from pg_type t left join pg_class c on c.oid = t.typrelid
+     where t.typnamespace = 'public'::regnamespace and (t.typtype in ('e', 'd', 'r') or c.relkind = 'c')
+       and not exists (select 1 from pg_depend d where d.classid = 'pg_type'::regclass and d.objid = t.oid and d.deptype = 'e')
+  ) listed;
+  foreach s in array statements loop
+    execute s;
+  end loop;
+end $move$;"""
+
+
+def clear_default_grants(target):
+    """Default grants would give the new objects access the application may have taken away.
+
+    Those of the connecting role are removed here; the dump puts the source's own back at the end.
+    """
+    rows = target.rows(
+        "select distinct n.nspname s, d.defaclobjtype k, case when a.grantee = 0 then 'public' else quote_ident(r.rolname) end g "
+        "from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace, lateral aclexplode(d.defaclacl) a "
+        "left join pg_roles r on r.oid = a.grantee where d.defaclrole = current_user::regrole "
+        f"and n.nspname not in ({managed_list()})")
+    kinds = {'r': 'tables', 'S': 'sequences', 'f': 'functions', 'T': 'types'}
+    return [f"alter default privileges in schema {quote(r['s'])} revoke all on {kinds[r['k']]} from {r['g']};" for r in rows]
+
+
 def copy_schema(source, target):
     schemas = user_schemas(source)
     args = ['--schema-only', '--quote-all-identifiers'] + [f'--schema={s}' for s in schemas]
     dump = source.run('pg_dump', args).decode()
-    keep = [line for line in dump.splitlines() if 'smbt_move' not in line and not line.startswith('\\')]
+    me = target.rows('select current_user u, rolsuper s from pg_roles where rolname = current_user')[0]
+
+    def wanted(line):
+        if 'smbt_move' in line or line.startswith(('\\', 'COMMENT ON SCHEMA "public"')):
+            return False
+        # Another role's defaults can only be set by a superuser; a project already has its own.
+        other = line.startswith('ALTER DEFAULT PRIVILEGES FOR ROLE') and f'FOR ROLE "{me["u"]}"' not in line
+        return me['s'] or not other
+
+    keep = [line for line in dump.splitlines() if wanted(line)]
     script = '\n'.join(keep).replace('CREATE SCHEMA "public";', 'CREATE SCHEMA IF NOT EXISTS "public";')
     extensions = source.rows('select e.extname n, x.nspname s from pg_extension e join pg_namespace x on x.oid=e.extnamespace')
     prepare = [f'create schema if not exists {quote(e["s"])}; create extension if not exists {quote(e["n"])} with schema {quote(e["s"])};'
                for e in extensions if e['n'] not in ('plpgsql',)]
-    drop = [f'drop schema if exists {quote(s)} cascade;' for s in user_schemas(target)]
+    drop = [f'drop schema if exists {quote(s)} cascade;' for s in user_schemas(target) if s != 'public']
+    drop += [EMPTY_PUBLIC] + clear_default_grants(target)
     # Triggers and policies the application put on the sign-in and storage tables.
     ours = f"p.pronamespace::regnamespace::text not in ({managed_list()})"
     triggers = source.rows(
@@ -254,7 +318,7 @@ def copy_schema(source, target):
         f'{len(published)} published tables')
 
 
-def copy_data(source, target):
+def copy_data(source, target, rewrite):
     tables, problems = data_tables(source, target)
     if problems:
         fail('; '.join(problems))
@@ -264,8 +328,9 @@ def copy_data(source, target):
     total = 0
     for table, cols in tables.items():
         listed = ', '.join(map(quote, cols))
+        chosen = select_list(source, table, cols, rewrite)
         data = source.run('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c',
-                                   f"set timezone='UTC'; copy (select {listed} from {table_name(table)}) to stdout"])
+                                   f"set timezone='UTC'; copy (select {chosen} from {table_name(table)}) to stdout"])
         total += data.count(b'\n')
         body += f'copy {table_name(table)} ({listed}) from stdin;\n'.encode() + data + b'\\.\n'
     for s in source.rows("select schemaname||'.'||sequencename n, last_value v from pg_sequences "
@@ -350,16 +415,15 @@ def copy_files(source, target):
     log(f'files: {len(listed)} ({size // 1024 // 1024} MB)')
 
 
-def verify(source, target):
+def verify(source, target, rewrite):
     tables, problems = data_tables(source, target)
     wrong = list(problems)
     for table, cols in tables.items():
         if table == 'storage.objects':
             cols = [c for c in cols if c in ('id', 'bucket_id', 'name', 'owner', 'owner_id', 'created_at')]
-        row = ', '.join(map(quote, cols))
-        query = (f"select count(*) n, md5(coalesce(string_agg(h, '' order by h), '')) h from "
-                 f"(select md5(row({row})::text) h from {table_name(table)}) x")
-        a, b = source.rows(query)[0], target.rows(query)[0]
+        a, b = (side.rows("select count(*) n, md5(coalesce(string_agg(h, '' order by h), '')) h from (select md5(x::text) h "
+                          f"from (select {select_list(source, table, cols, change)} from {table_name(table)}) x) y")[0]
+                for side, change in ((source, rewrite), (target, None)))
         if a != b:
             wrong.append(f'{table}: {a["n"]} rows on {source.name}, {b["n"]} on {target.name}')
     listed = objects(source)
@@ -385,6 +449,7 @@ def main():
         config = json.load(f)
     a, b = ('target', 'source') if '--reverse' in sys.argv else ('source', 'target')
     source, target = Side(a, config[a]), Side(b, config[b])
+    rewrite = (f'{source.api}/storage/v1/', f'{target.api}/storage/v1/') if config.get('rewrite_urls') else None
     started = time.time()
     if args[0] == 'preflight':
         preflight(source, target)
@@ -398,7 +463,7 @@ def main():
         copy_schema(source, target)
         if keep_frozen:
             freeze(target)  # the application's tables were just made anew
-        copy_data(source, target)  # runs with triggers off, so the freeze does not stop it
+        copy_data(source, target, rewrite)  # runs with triggers off, so the freeze does not stop it
         copy_vault(source, target)
         if keep_frozen:
             target.sql(refuse_function(files_open=True))
@@ -406,7 +471,7 @@ def main():
         if keep_frozen:
             target.sql(refuse_function())
     else:
-        verify(source, target)
+        verify(source, target, rewrite)
     log(f'{args[0]} done in {time.time() - started:.0f}s')
 
 

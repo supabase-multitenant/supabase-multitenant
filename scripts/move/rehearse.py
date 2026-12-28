@@ -77,6 +77,10 @@ def seed(side, state, a):
             "create function public.count_items() returns bigint language sql security definer set search_path = '' as 'select count(*) from public.item_1';",
             "revoke all on function public.count_items() from public, anon; grant execute on function public.count_items() to authenticated;",
             "alter publication supabase_realtime add table public.item_1;",
+            "revoke all on public.item_2 from anon, authenticated;",
+            f"insert into public.profiles (id, name) select gen_random_uuid(), null where false; "
+            f"update public.profiles set name = '{side.api}/storage/v1/object/public/open-box/hello.bin' "
+            f"where id = '{ids[emails[0]]}';",
             f"select vault.create_secret('rehearsal-secret-value', 'rehearsal');"]
     sql += [f"insert into storage.buckets (id, name, public) values ('{b}', '{b}', {str(p).lower()});" for b, p in BUCKETS]
     sql.append("create policy owner_folder on storage.objects for select to authenticated using "
@@ -108,6 +112,9 @@ def check(side, state_file):
     results['new row gets a fresh id'] = status == 201
     if status == 201:
         state.setdefault('written', []).append(row[0]['title'])
+    results['revoked table stays closed'] = http(side, 'GET', '/rest/v1/item_2?limit=1', token)[0] in (401, 403)
+    stored = side.rows(f"select name from public.profiles where id='{me}'")[0]['name']
+    results['stored file address points here'] = stored.startswith(side.api + '/storage/v1/')
     results['definer function'] = http(side, 'POST', '/rest/v1/rpc/count_items', token, {})[0] == 200
     results['function closed to visitors'] = http(side, 'POST', '/rest/v1/rpc/count_items', None, {})[0] in (401, 403, 404)
     results['view'] = http(side, 'GET', '/rest/v1/item_titles?limit=1', token)[0] == 200
