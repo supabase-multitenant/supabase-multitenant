@@ -54,6 +54,14 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       )
     }
 
+    // Each setting is one line of the project's file; a line break would write further settings.
+    const broken = Object.entries(envVars as Record<string, unknown>).some(
+      ([key, value]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || (typeof value === 'string' && /[\r\n]/.test(value))
+    )
+    if (broken) {
+      return NextResponse.json({ error: 'Names are letters, digits and _, and values are a single line' }, { status: 400 })
+    }
+
     // A merge: the editor sends what was changed on it, and has no way to delete a setting.
     const changes = Object.fromEntries(
       Object.entries(envVars as Record<string, unknown>)

@@ -8,7 +8,7 @@ import { writeSecretFile } from './secret-file'
 import { storageEnvVars } from './storage-env'
 import { studioNameEnv } from './studio-names'
 import { planEnvWrite } from './env-update'
-import { platformSmtpEnv, smtpMigration } from './platform-smtp'
+import { mustDropPlatformPassword, platformSmtpEnv, smtpMigration } from './platform-smtp'
 import { mergeEnvFile } from './env-file'
 import { removeProjectTraefikConfig } from './traefik'
 import { getCoreBasePath, getProjectsBasePath } from './paths'
@@ -484,6 +484,9 @@ async function updateProjectEnvVarsLocked(
     const before = options.removeMissing
       ? await prisma.projectEnvVar.findMany({ where: { projectId }, select: { key: true } })
       : []
+    const mail = await prisma.projectEnvVar.findMany({ where: { projectId, key: { startsWith: 'SMTP_' } } })
+    const after = { ...Object.fromEntries(mail.map((row) => [row.key, row.value])), ...envVars }
+    if (mustDropPlatformPassword(after, platformSmtpEnv())) envVars = { ...envVars, SMTP_PASS: '' }
     const plan = planEnvWrite(before.map((row) => row.key), envVars, options.removeMissing)
 
     if (plan.removals.length > 0) {

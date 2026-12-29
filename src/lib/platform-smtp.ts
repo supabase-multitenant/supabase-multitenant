@@ -49,3 +49,13 @@ export function smtpMigration(
   if (currentHost !== undefined && currentHost !== FAKE_MAILER_HOST) return null
   return platform
 }
+
+/**
+ * The platform's mail password only ever goes to the platform's mail server. It is write-only in the
+ * editor, so a saved change of server keeps it in the file unless it is dropped here.
+ * `after` is what the settings will be once the change is saved.
+ */
+export function mustDropPlatformPassword(after: SmtpEnv, platform: Record<string, string> | null): boolean {
+  if (!platform || after.SMTP_PASS !== platform.SMTP_PASS) return false
+  return ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER'].some((key) => after[key] !== platform[key])
+}
