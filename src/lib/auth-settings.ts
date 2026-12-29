@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db'
 import { AUTH_FIELDS, HOOKS, CALLER_ADDRESS_HEADER, RATE_LIMIT_HEADER, combinedError, fieldError, needsAddressHeader, wireAuthSettings } from '@/lib/auth-settings-fields'
 import { withProjectLock } from '@/lib/project-lock'
 import { SettingsRolledBack, applySettings } from '@/lib/settings-apply'
+import { gatewayGuardsForwardedAddress, syncSharedGateway } from '@/lib/tenant-gateway-apply'
 
 export class AuthOptionsError extends Error {
   constructor(
@@ -65,6 +66,15 @@ async function saveLocked(projectId: string, sent: unknown) {
   if (problem) throw new AuthOptionsError(problem)
   if (needsAddressHeader(changes) && !after[RATE_LIMIT_HEADER] && !(RATE_LIMIT_HEADER in changes)) {
     changes[RATE_LIMIT_HEADER] = CALLER_ADDRESS_HEADER
+  }
+
+  if (changes.GOTRUE_SECURITY_SB_FORWARDED_FOR_ENABLED === 'true') {
+    if (!env.SUPABASE_SECRET_KEY) throw new AuthOptionsError('This needs the new API keys: it is honoured only with the secret key', 409)
+    // The gateway must be dropping the header from everyone else before the service starts to believe it.
+    await syncSharedGateway()
+    if (!(await gatewayGuardsForwardedAddress(slug))) {
+      throw new AuthOptionsError('The gateway could not be confirmed to guard this header, so nothing was changed', 503)
+    }
   }
 
   try {

@@ -358,21 +358,45 @@ export function gatewayAdminRequest(pathname: string, timeoutMs = 2000): Promise
   })
 }
 
-async function readGatewayAdmin(): Promise<AdminConfig | null> {
-  try {
-    const body = await gatewayAdminRequest('/config_dump')
-    const dump = JSON.parse(body) as { configs?: Array<{ '@type'?: string; name?: string }> }
-    const clusters = new Set<string>()
-    const listeners = new Set<string>()
-    for (const config of dump.configs ?? []) {
-      if (!config.name) continue
-      if (config['@type']?.includes('Cluster')) clusters.add(config.name)
-      if (config['@type']?.includes('Listener')) listeners.add(config.name)
+interface AdminDump {
+  configs?: Array<{
+    dynamic_active_clusters?: Array<{ cluster?: { name?: string } }>
+    dynamic_listeners?: Array<{ name?: string; active_state?: unknown; error_state?: unknown }>
+  }>
+}
+
+/** What Envoy has in force, from its `/config_dump`. */
+export function parseGatewayDump(body: string) {
+  const dump = JSON.parse(body) as AdminDump
+  const clusters = new Set<string>()
+  const listeners = new Map<string, { config: string; rejected: boolean }>()
+  for (const config of dump.configs ?? []) {
+    for (const { cluster } of config.dynamic_active_clusters ?? []) if (cluster?.name) clusters.add(cluster.name)
+    for (const listener of config.dynamic_listeners ?? []) {
+      if (!listener.name || !listener.active_state) continue
+      listeners.set(listener.name, { config: JSON.stringify(listener.active_state), rejected: Boolean(listener.error_state) })
     }
-    return { clusters, listeners }
+  }
+  return { clusters, listeners }
+}
+
+async function readGatewayAdmin() {
+  try {
+    return parseGatewayDump(await gatewayAdminRequest('/config_dump'))
   } catch {
     return null
   }
+}
+
+/** Is the listener Envoy is running for this project the one that guards `Sb-Forwarded-For`? */
+export async function gatewayGuardsForwardedAddress(slug: string, timeoutMs = 10_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  do {
+    const listener = (await readGatewayAdmin())?.listeners.get(`supabase-${slug}`)
+    if (listener && !listener.rejected && listener.config.includes('sb-forwarded-for')) return true
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  } while (Date.now() < deadline)
+  return false
 }
 
 /**

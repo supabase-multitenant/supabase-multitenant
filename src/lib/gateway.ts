@@ -122,6 +122,37 @@ export interface TenantGatewaySecrets {
 }
 
 /**
+ * The auth service believes `Sb-Forwarded-For` from anyone once that is switched on, so the gateway
+ * removes it unless the call carries the project's secret key, as Cloud does. It runs before the key
+ * is exchanged for a token.
+ */
+export function guardForwardedAddress(fragment: string, secretKey: string | undefined): string {
+  const filters = fragment.match(/^([ \t]*)http_filters:[ \t]*$/m)
+  // Nothing to guard with. The switch that would make auth believe the header checks for the guard
+  // in the running gateway, so it stays off.
+  if (!filters) return fragment
+  const at = (filters.index ?? 0) + filters[0].length
+  const pad = `${filters[1]}  `
+  const lua = [
+    `local SECRET = "${(secretKey ?? '').replace(/[^A-Za-z0-9_\-]/g, '')}"`,
+    'function envoy_on_request(request_handle)',
+    '  local headers = request_handle:headers()',
+    '  if SECRET == "" or headers:get("apikey") ~= SECRET then',
+    '    headers:remove("sb-forwarded-for")',
+    '  end',
+    'end',
+  ]
+  const block = [
+    '- name: envoy.filters.http.lua',
+    '  typed_config:',
+    "    '@type': type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua",
+    '    inline_code: |',
+    ...lua.map((line) => `      ${line}`),
+  ]
+  return `${fragment.slice(0, at)}\n${block.map((line) => pad + line).join('\n')}${fragment.slice(at)}`
+}
+
+/**
  * Placeholders that belong to the shared platform, not to a tenant.
  *
  * Studio is hoisted into the shared plane, so its dashboard credential is the platform's single
@@ -548,6 +579,7 @@ export function buildSharedListener(
     }
 
     fragment = namespaceClusterRefs(fragment, tenant.slug)
+    fragment = guardForwardedAddress(fragment, tenant.secrets.secretKey)
 
     // Internal (service-to-service) traffic addresses the gateway by name on a per-tenant port,
     // so the tenant's own listener must accept that host too — e.g. `drill-…-gw:8102`. It is

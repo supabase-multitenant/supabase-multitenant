@@ -82,6 +82,9 @@ export const AUTH_FIELDS: AuthField[] = [
     options: [[CALLER_ADDRESS_HEADER, 'On']],
     hint: 'On for new projects. Without it the per-address limits below do nothing',
   }),
+  f('Rate limits', 'GOTRUE_SECURITY_SB_FORWARDED_FOR_ENABLED', 'Count the visitor your server names (Sb-Forwarded-For)', 'bool', {
+    hint: 'For apps that sign people in from their own server. Honoured only with the secret key (sb_secret_…)',
+  }),
   f('Rate limits', 'GOTRUE_SMTP_MAX_FREQUENCY', 'Minimum time between mails to one user', 'duration', { hint: 'default 1m' }),
   rate('EMAIL_SENT', 'E-mails per hour', 'default 30'),
   rate('SMS_SENT', 'SMS per hour', 'default 30'),
