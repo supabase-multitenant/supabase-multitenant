@@ -13,10 +13,11 @@ const COMPOSE = `services:
 
 describe('mail templates', () => {
   it('passes the settings to auth only, once', () => {
-    const wired = ensureMailTemplateEnv(COMPOSE)
+    const wired = ensureMailTemplateEnv(COMPOSE, 'p-1')
     expect(wired).toContain('      GOTRUE_MAILER_TEMPLATES_RECOVERY: ${GOTRUE_MAILER_TEMPLATES_RECOVERY:-}\n')
     expect(wired.indexOf('GOTRUE_MAILER_SUBJECTS_INVITE')).toBeLessThan(wired.indexOf('  rest:'))
-    expect(ensureMailTemplateEnv(wired)).toBe(wired)
+    expect(ensureMailTemplateEnv(wired, 'p-1')).toBe(wired)
+    expect(wired).toContain('container_name: p-1-mail-templates')
   })
 
   it('names a mistake the service would swallow', () => {

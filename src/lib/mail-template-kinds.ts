@@ -36,8 +36,35 @@ export function templateError(subject: string, body: string): string | null {
   return null
 }
 
-/** Make the `auth` service pass the settings through. Adds only the lines that are missing. */
-export function ensureMailTemplateEnv(compose: string): string {
+export const MAIL_SERVICE = 'mail-templates'
+
+/**
+ * The bodies are served inside the project's own network, so that mail does not depend on the panel:
+ * a panel that hangs would hold up every request that sends one.
+ */
+function ensureMailServer(compose: string, slug: string): string {
+  if (new RegExp(`^[ \\t]*${MAIL_SERVICE}:[ \\t]*$`, 'm').test(compose)) return compose
+  const auth = compose.match(/^([ \t]*)auth:[ \t]*$/m)
+  if (!auth) throw new Error('The compose file has no auth service')
+  const [one, two] = [auth[1], auth[1].repeat(2)]
+  const block = [
+    `${one}${MAIL_SERVICE}:`,
+    `${two}container_name: ${slug}-${MAIL_SERVICE}`,
+    `${two}image: busybox:1.37`,
+    `${two}restart: unless-stopped`,
+    `${two}mem_limit: 32m`,
+    `${two}command: ["httpd", "-f", "-p", "8080", "-h", "/srv"]`,
+    `${two}volumes:`,
+    `${two}${one}- ./volumes/${MAIL_SERVICE}:/srv:ro`,
+    '',
+    '',
+  ].join('\n')
+  return compose.slice(0, auth.index) + block + compose.slice(auth.index)
+}
+
+/** Add the server for the bodies, and make `auth` pass the settings through. Adds only what is missing. */
+export function ensureMailTemplateEnv(original: string, slug: string): string {
+  const compose = ensureMailServer(original, slug)
   const service = compose.match(/^([ \t]*)auth:[ \t]*$/m)
   if (!service) throw new Error('The compose file has no auth service')
   const start = (service.index ?? 0) + service[0].length
