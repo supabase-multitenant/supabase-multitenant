@@ -153,6 +153,23 @@ def data_tables(source, target):
     return chosen, problems
 
 
+def outgoing(source, extensions):
+    """What runs or calls out by itself, by name only: commands and trigger definitions carry keys."""
+    found = {}
+    if 'pg_cron' in extensions:
+        found['SCHEDULED JOBS to recreate by hand'] = source.rows(
+            "select coalesce(jobname, 'job ' || jobid) || ' (' || schedule || case when active then ')' else ', off)' end n "
+            'from cron.job order by 1')
+    found['WEBHOOKS: copied with their tables, still calling the old addresses; check each one'] = source.rows(
+        "select t.tgname || ' on ' || t.tgrelid::regclass::text n from pg_trigger t join pg_proc p on p.oid = t.tgfoid "
+        "where not t.tgisinternal and p.proname = 'http_request' "
+        "and p.pronamespace::regnamespace::text = 'supabase_functions' order by 1", qualified=True)
+    found['functions that make HTTP calls; check their addresses'] = source.rows(
+        "select p.oid::regprocedure::text n from pg_proc p where p.prosrc ~* '\\mnet\\.http_' "
+        f'and p.pronamespace::regnamespace::text not in ({managed_list()}) order by 1', qualified=True)
+    return {label: [r['n'] for r in rows] for label, rows in found.items()}
+
+
 def preflight(source, target):
     info = {}
     for side in (source, target):
@@ -184,8 +201,10 @@ def preflight(source, target):
         log(f'{label}: {n}')
     if 'supabase_vault' in wanted:
         log(f"vault secrets: {source.rows('select count(*) n from vault.secrets')[0]['n']}")
-    if 'pg_cron' in wanted:
-        log(f"SCHEDULED JOBS to recreate by hand: {source.rows('select count(*) n from cron.job')[0]['n']}")
+    for label, names in outgoing(source, wanted).items():
+        log(f'{label}: {len(names)}')
+        for name in names:
+            log(f'    {name}')
     if problems:
         fail('see the problems above')
 
