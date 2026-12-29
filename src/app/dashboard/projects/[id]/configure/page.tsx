@@ -13,6 +13,7 @@ import { AuthProvidersSettings } from '@/components/auth-providers-settings'
 import { ApiKeysSettings } from '@/components/api-keys-settings'
 import { SchedulerSettings } from '@/components/scheduler-settings'
 import { MailTemplatesSettings } from '@/components/mail-templates-settings'
+import { AuthOptionsSettings } from '@/components/auth-options-settings'
 import { AuthUrlsSettings } from '@/components/auth-urls-settings'
 import { CustomProvidersSettings } from '@/components/custom-providers-settings'
 
@@ -982,6 +983,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
             {/* AI Assistant Section */}
             {projectId && <AiAssistantSettings projectId={projectId} />}
             {projectId && <ApiKeysSettings projectId={projectId} />}
+            {projectId && <AuthOptionsSettings projectId={projectId} />}
             {projectId && <MailTemplatesSettings projectId={projectId} />}
             {projectId && <SchedulerSettings projectId={projectId} />}
             {projectId && <AuthUrlsSettings projectId={projectId} />}

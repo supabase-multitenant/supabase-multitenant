@@ -6,6 +6,14 @@ export const MAIL_KINDS = [
   { id: 'email_change', label: 'Change e-mail address' },
   { id: 'recovery', label: 'Reset password' },
   { id: 'reauthentication', label: 'Reauthentication' },
+  // Security mails; each is sent only when switched on under the sign-in settings.
+  { id: 'password_changed_notification', label: 'Password changed' },
+  { id: 'email_changed_notification', label: 'E-mail address changed' },
+  { id: 'phone_changed_notification', label: 'Phone number changed' },
+  { id: 'identity_linked_notification', label: 'Sign-in method linked' },
+  { id: 'identity_unlinked_notification', label: 'Sign-in method removed' },
+  { id: 'mfa_factor_enrolled_notification', label: 'Second factor added' },
+  { id: 'mfa_factor_unenrolled_notification', label: 'Second factor removed' },
 ] as const
 
 export type MailKind = (typeof MAIL_KINDS)[number]['id']
