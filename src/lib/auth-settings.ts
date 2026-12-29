@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db'
 import { AUTH_FIELDS, HOOKS, CALLER_ADDRESS_HEADER, RATE_LIMIT_HEADER, combinedError, fieldError, needsAddressHeader, wireAuthSettings } from '@/lib/auth-settings-fields'
-import { PLATFORM_MAILS_PER_HOUR, PLATFORM_MAIL_KEY, platformSmtpEnv, usesPlatformSmtp } from '@/lib/platform-smtp'
+import { PLATFORM_MAILS_PER_HOUR, PLATFORM_MAIL_KEY, usesRelay } from '@/lib/platform-smtp'
 import { withProjectLock } from '@/lib/project-lock'
 import { SettingsRolledBack, applySettings } from '@/lib/settings-apply'
 import { gatewayGuardsForwardedAddress, syncSharedGateway } from '@/lib/tenant-gateway-apply'
@@ -65,7 +65,7 @@ async function saveLocked(projectId: string, sent: unknown) {
   }
   const problem = combinedError(after)
   if (problem) throw new AuthOptionsError(problem)
-  if (env[PLATFORM_MAIL_KEY] && 'GOTRUE_RATE_LIMIT_EMAIL_SENT' in changes && usesPlatformSmtp(env, platformSmtpEnv())) {
+  if (env[PLATFORM_MAIL_KEY] === 'members' && 'GOTRUE_RATE_LIMIT_EMAIL_SENT' in changes && usesRelay(env)) {
     throw new AuthOptionsError(`Through the platform's mail server it is ${PLATFORM_MAILS_PER_HOUR} mails an hour. Enter your own SMTP server to change that`, 409)
   }
   if (needsAddressHeader(changes) && !after[RATE_LIMIT_HEADER] && !(RATE_LIMIT_HEADER in changes)) {

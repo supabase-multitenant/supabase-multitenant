@@ -8,7 +8,9 @@ import { writeSecretFile } from './secret-file'
 import { storageEnvVars } from './storage-env'
 import { studioNameEnv } from './studio-names'
 import { planEnvWrite } from './env-update'
-import { PLATFORM_MAIL_KEY, mustDropPlatformPassword, platformMailSettings, platformSmtpEnv, smtpMigration } from './platform-smtp'
+import crypto from 'node:crypto'
+import { PLATFORM_MAIL_KEY, holdsPlatformAccount, mustDropPlatformPassword, platformMailSettings, platformSmtpEnv, relaySmtpEnv, smtpMigration } from './platform-smtp'
+import { leaveMailRelay, syncMailRelay } from './mail-relay'
 import { platformMailAddresses, reconcilePlatformMail } from './platform-mail'
 import { wireAuthSettings } from './auth-settings-fields'
 import { mergeEnvFile } from './env-file'
@@ -307,8 +309,9 @@ export async function createProject(
     const platformSmtp = platformSmtpEnv()
     const platformMailAtBirth: Record<string, string> = {}
     if (platformSmtp) {
+      Object.assign(platformMailAtBirth, relaySmtpEnv(slug, crypto.randomBytes(24).toString('hex'), platformSmtp))
       const addresses = await platformMailAddresses(options.organizationId, userId)
-      for (const [key, value] of Object.entries(platformMailSettings(platformSmtp, addresses, platformSmtp))) {
+      for (const [key, value] of Object.entries(platformMailSettings(platformMailAtBirth, addresses))) {
         if (value !== null) platformMailAtBirth[key] = value
       }
       dockerComposeContent = wireAuthSettings(dockerComposeContent, platformMailAtBirth)
@@ -429,8 +432,7 @@ export async function createProject(
       // These are the difference between a project that exists and one that works.
       ...tenantEnvVars(slug, slot, baseDomain),
 
-      // Real outgoing mail when the platform has an SMTP account; otherwise the fake mailer above.
-      ...(platformSmtpEnv() ?? {}),
+      // Real outgoing mail, through the relay, when the platform has an SMTP account.
       ...platformMailAtBirth,
     }
 
@@ -462,6 +464,9 @@ export async function createProject(
     } catch (routerError) {
       console.warn(`Could not write the Traefik router file for ${slug}:`, routerError)
     }
+
+    // Its containers and its record exist now, so the relay can take its mail.
+    await syncMailRelay()
 
     return { success: true, project }
   } catch (error) {
@@ -531,6 +536,8 @@ async function updateProjectEnvVarsLocked(
     const projectDir = path.join(getProjectsBasePath(), project.slug, 'docker')
     const envFilePath = path.join(projectDir, '.env')
     await mergeEnvFile(envFilePath, plan.fileEntries)
+    // A project that moved to its own server loses the relay at once.
+    if (Object.keys(envVars).some((key) => key.startsWith('SMTP_'))) await syncMailRelay()
 
     return { success: true }
   } catch (error) {
@@ -602,26 +609,34 @@ async function deployProjectLocked(projectId: string) {
 
     const projectDir = path.join(getProjectsBasePath(), project.slug, 'docker')
 
-    // A project still on the fake mailer picks up the platform's real SMTP on redeploy.
+    // A project still on the fake mailer picks up real mail on redeploy, and one that holds the
+    // platform's own account gives it up for the relay.
     try {
       const envPath = path.join(projectDir, '.env')
-      const current = /^SMTP_HOST=(.*)$/m.exec(await fs.readFile(envPath, 'utf8'))?.[1]?.trim()
-      const migration = smtpMigration(current, platformSmtpEnv())
-      if (migration) {
-        // A project that gets platform mail now gets it with the limit.
-        Object.assign(migration, { [PLATFORM_MAIL_KEY]: 'members' })
-        await mergeEnvFile(envPath, migration)
-        for (const [key, value] of Object.entries(migration)) {
+      const file = Object.fromEntries(
+        [...(await fs.readFile(envPath, 'utf8')).matchAll(/^(SMTP_[A-Z_]+|PLATFORM_MAIL)=(.*)$/gm)].map((m) => [m[1], m[2].trim()])
+      )
+      const platform = platformSmtpEnv()
+      const relay = platform && relaySmtpEnv(project.slug, crypto.randomBytes(24).toString('hex'), platform)
+      let change = smtpMigration(file.SMTP_HOST, relay)
+      // A project that gets platform mail now gets it with the limit.
+      if (change) change = { ...change, [PLATFORM_MAIL_KEY]: 'members' }
+      else if (relay && holdsPlatformAccount(file, platform)) {
+        change = { ...relay, [PLATFORM_MAIL_KEY]: file.PLATFORM_MAIL ? 'members' : 'all' }
+      }
+      if (change) {
+        await mergeEnvFile(envPath, change)
+        for (const [key, value] of Object.entries(change)) {
           await prisma.projectEnvVar.upsert({
             where: { projectId_key: { projectId: project.id, key } },
             update: { value },
             create: { projectId: project.id, key, value },
           })
         }
-        console.log(`Project ${project.slug}: now sends mail through the platform SMTP`)
+        console.log(`Project ${project.slug}: now sends mail through the platform relay`)
       }
     } catch (smtpError) {
-      console.warn(`Could not apply platform SMTP to ${project.slug}:`, smtpError)
+      console.warn(`Could not set up platform mail for ${project.slug}:`, smtpError)
     }
     // Not caught: a project must not start with platform mail and no limit.
     await reconcilePlatformMail(project.id)
@@ -714,6 +729,8 @@ async function deployProjectLocked(projectId: string) {
       where: { id: projectId },
       data: { status: 'active' },
     })
+
+    await syncMailRelay()
 
     // The containers exist now, so the tenant can be joined to the shared gateway and
     // its hosts re-asserted. A gateway problem is not a failed deploy — the stack is
@@ -882,6 +899,8 @@ async function deleteProjectLocked(projectId: string) {
     } catch (error) {
       console.warn(`Could not switch off point-in-time recovery for ${project.slug}:`, error)
     }
+
+    await leaveMailRelay(project.slug)
 
     // Step 1: Stop and remove Docker containers
     try {

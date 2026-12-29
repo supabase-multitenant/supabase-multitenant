@@ -52,6 +52,10 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 
+# The mail relay runs from this image, as its own container.
+COPY --from=builder /app/scripts/mail-relay.mjs ./mail-relay/relay.mjs
+COPY --from=builder /app/node_modules/nodemailer ./node_modules/nodemailer
+
 # Copy entrypoint script
 COPY scripts/docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh

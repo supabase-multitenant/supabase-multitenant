@@ -71,12 +71,26 @@ const ADDRESSES = 'GOTRUE_EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES'
 const HOURLY = 'GOTRUE_RATE_LIMIT_EMAIL_SENT'
 export const PLATFORM_MAILS_PER_HOUR = '2'
 
-export const usesPlatformSmtp = (env: SmtpEnv, platform: Record<string, string> | null) =>
-  Boolean(platform) && env.SMTP_HOST === platform!.SMTP_HOST && env.SMTP_PASS === platform!.SMTP_PASS
+/** Where a project sends platform mail: the relay, which holds the platform's account. */
+export const RELAY_HOST = 'smbt-mail'
+export const RELAY_PORT = '2525'
+
+export const usesRelay = (env: SmtpEnv) => env.SMTP_HOST === RELAY_HOST && env.SMTP_PORT === RELAY_PORT
+
+/** A project's mail settings for the relay. The password is its own and opens nothing else. */
+export function relaySmtpEnv(slug: string, password: string, platform: Record<string, string>): Record<string, string> {
+  return { ...platform, SMTP_HOST: RELAY_HOST, SMTP_PORT: RELAY_PORT, SMTP_USER: slug, SMTP_PASS: password }
+}
+
+/** A project set up before the relay: it has the platform's own account in its file. */
+export const holdsPlatformAccount = (env: SmtpEnv, platform: Record<string, string> | null) =>
+  Boolean(platform) && ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'].every((key) => env[key] === platform![key])
 
 /** What a marked project's settings must become; `null` removes one. */
-export function platformMailSettings(env: SmtpEnv, addresses: string[], platform: Record<string, string> | null): Record<string, string | null> {
-  if (usesPlatformSmtp(env, platform)) {
+export function platformMailSettings(env: SmtpEnv, addresses: string[]): Record<string, string | null> {
+  if (usesRelay(env)) {
+    // `all`: it used the platform's account before the limit existed, and keeps what it had.
+    if (env[PLATFORM_MAIL_KEY] === 'all') return {}
     // An empty list would mean "anyone" to the auth service.
     return { [PLATFORM_MAIL_KEY]: 'members', [ADDRESSES]: addresses.join(',') || 'nobody@invalid.invalid', [HOURLY]: PLATFORM_MAILS_PER_HOUR }
   }

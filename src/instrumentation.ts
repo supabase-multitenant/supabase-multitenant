@@ -35,6 +35,14 @@ export async function register(): Promise<void> {
     }
 
     try {
+      // A redeploy brings a new image; the relay follows it.
+      const { syncMailRelay } = await import('./lib/mail-relay')
+      void syncMailRelay()
+    } catch (error) {
+      console.error(`[instrumentation] mail relay was not started: ${error instanceof Error ? error.message : error}`)
+    }
+
+    try {
       // The panel's own host as a file-provider route, so a redeploy needs no Docker re-discovery
       // and does not answer 503 for minutes (#108).
       const { ensurePanelFileRoute } = await import('./lib/traefik')

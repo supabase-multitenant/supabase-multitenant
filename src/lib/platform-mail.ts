@@ -4,20 +4,11 @@ import path from 'node:path'
 import { wireAuthSettings } from './auth-settings-fields'
 import { prisma } from './db'
 import { mergeEnvFile } from './env-file'
+import { syncMailRelay } from './mail-relay'
 import { getProjectsBasePath } from './paths'
-import { PLATFORM_MAIL_KEY, pending, platformMailSettings, platformSmtpEnv } from './platform-smtp'
+import { platformMailAddresses } from './platform-mail-addresses'
+import { PLATFORM_MAIL_KEY, pending, platformMailSettings } from './platform-smtp'
 import { applySettings } from './settings-apply'
-
-/** Who platform mail may go to: the organization's owner and members, or the project's owner. */
-export async function platformMailAddresses(organizationId: string | null | undefined, ownerId: string): Promise<string[]> {
-  const users = await prisma.user.findMany({
-    where: organizationId
-      ? { OR: [{ organizations: { some: { id: organizationId } } }, { organizationMembers: { some: { organizationId } } }] }
-      : { id: ownerId },
-    select: { email: true },
-  })
-  return [...new Set(users.map((user) => user.email.toLowerCase()))].filter((email) => !/[,\s'"$#]/.test(email)).sort()
-}
 
 async function wanted(projectId: string) {
   const project = await prisma.project.findUnique({
@@ -28,7 +19,7 @@ async function wanted(projectId: string) {
   const env = Object.fromEntries(project.envVars.map((row) => [row.key, row.value]))
   if (!env[PLATFORM_MAIL_KEY]) return null
   const addresses = await platformMailAddresses(project.organizationId, project.ownerId)
-  return { project, changes: pending(env, platformMailSettings(env, addresses, platformSmtpEnv())) }
+  return { project, changes: pending(env, platformMailSettings(env, addresses)) }
 }
 
 /** Before a deploy starts the services: write what the limit needs into the project's files. */
@@ -47,6 +38,8 @@ export async function reconcilePlatformMail(projectId: string): Promise<void> {
 
 /** After members changed: give each running project of the organization the new list. */
 export async function refreshPlatformMail(organizationId: string): Promise<void> {
+  // The relay first: it is what holds the limit.
+  await syncMailRelay()
   const projects = await prisma.project.findMany({
     where: { organizationId, envVars: { some: { key: PLATFORM_MAIL_KEY } } },
     select: { id: true },
@@ -62,3 +55,5 @@ export async function refreshPlatformMail(organizationId: string): Promise<void>
     }
   }
 }
+
+export { platformMailAddresses }
