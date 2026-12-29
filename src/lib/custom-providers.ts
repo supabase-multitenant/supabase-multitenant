@@ -1,3 +1,10 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+
+import { ensureAuthProviderEnv } from '@/lib/auth-providers'
+import { prisma } from '@/lib/db'
+import { getProjectsBasePath } from '@/lib/paths'
+import { applySettings } from '@/lib/settings-apply'
 import { TenantStorageError, storageTarget } from '@/lib/tenant-storage'
 
 /**
@@ -94,9 +101,27 @@ export async function listCustomProviders(projectId: string) {
   return { providers: ((body.providers ?? []) as Record<string, unknown>[]).map(providerFields), callbackUrl }
 }
 
+/**
+ * The auth service has to be told where these providers come back to; without it they send people to
+ * `/callback`, which no project address serves. Projects created before that line get it here.
+ */
+async function wireCallback(projectId: string) {
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { slug: true } })
+  if (!project) throw new CustomProviderError('No such project', 404)
+  const file = path.join(getProjectsBasePath(), project.slug, 'docker', 'docker-compose.yml')
+  const compose = await fs.readFile(file, 'utf8').catch(() => null)
+  if (compose === null || ensureAuthProviderEnv(compose) === compose) return
+  try {
+    await applySettings(projectId, project.slug, {}, ['auth'], ensureAuthProviderEnv)
+  } catch (error) {
+    throw new CustomProviderError(error instanceof Error ? error.message : 'Could not prepare the sign-in service')
+  }
+}
+
 export async function createCustomProvider(projectId: string, input: CustomProviderInput) {
   const body = customProviderBody(input)
   if (typeof body === 'string') throw new CustomProviderError(body, 400)
+  await wireCallback(projectId)
   const created = await call(projectId, '', { method: 'POST', body: JSON.stringify(body) })
   return providerFields(created.body)
 }
@@ -111,6 +136,7 @@ export async function updateCustomProvider(
   input: Partial<CustomProviderInput> & { enabled?: boolean }
 ) {
   if (!/^custom:[a-z0-9:-]+$/.test(identifier)) throw new CustomProviderError('Unknown provider', 404)
+  await wireCallback(projectId)
   const stored = (await call(projectId, `/${identifier}`)).body as Record<string, unknown>
   const text = (sent: string | undefined, key: string) => sent ?? (stored[key] as string | undefined)
   const body = customProviderBody(

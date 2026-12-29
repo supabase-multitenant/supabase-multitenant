@@ -47,6 +47,7 @@ import { serializeEnvFile, validateFunctionSecrets } from './function-secrets'
 import { generateJwtSecret, mintProjectKeys } from './supabase-jwt'
 import { enableKeyLines, newApiKeys } from './api-keys'
 import { withCronDatabase } from './cron-database'
+import { ensureAuthProviderEnv } from './auth-providers'
 import { projectDomainOf } from './project-domain'
 
 const execAsync = promisify(exec)
@@ -292,6 +293,8 @@ export async function createProject(
     } catch (error) {
       console.warn(`Project ${slug} starts without scheduled jobs:`, error)
     }
+    // Every sign-in provider variable, and the callback address of custom providers, from the start.
+    dockerComposeContent = ensureAuthProviderEnv(dockerComposeContent)
     // Born with both kinds of key, as on Cloud. A core too old for them still makes a project.
     let bornWithNewKeys = true
     try {
