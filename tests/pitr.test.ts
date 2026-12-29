@@ -15,9 +15,9 @@ describe('point-in-time restore', () => {
   })
 
   it('takes the newest copy of the same era before the moment, with that era\'s log', () => {
-    expect(planRestore(eras, copies, 140)).toMatchObject({ copy: { id: 'a' }, era: { directory: 'old' } })
-    expect(planRestore(eras, copies, 199)).toMatchObject({ copy: { id: 'b' } })
-    expect(planRestore(eras, copies, 300)).toMatchObject({ copy: { id: 'c' }, era: { directory: 'now' } })
+    expect(planRestore(eras, copies, 140)).toMatchObject({ copies: [{ id: 'a' }], era: { directory: 'old' } })
+    expect(planRestore(eras, copies, 199)).toMatchObject({ copies: [{ id: 'b' }, { id: 'a' }] })
+    expect(planRestore(eras, copies, 300)).toMatchObject({ copies: [{ id: 'c' }], era: { directory: 'now' } })
   })
 
   it('refuses a moment no copy and log cover', () => {

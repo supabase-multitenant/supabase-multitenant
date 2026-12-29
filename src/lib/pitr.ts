@@ -46,13 +46,13 @@ export function restorableWindows(eras: Era[], copies: { at: number }[]): (Era &
     .sort((a, b) => a.from - b.from)
 }
 
-/** The era and copy to restore `target` from: the newest copy of that era taken before it. */
+/** The era to restore `target` from, and its copies taken before it, newest first. */
 export function planRestore(eras: Era[], copies: { id: string; at: number }[], target: number) {
   // Where eras overlap a time, the later one is what the database held.
   const era = [...restorableWindows(eras, copies)].reverse().find((w) => target >= w.first && target <= w.to)
   if (!era) return null
   const usable = copies.filter((c) => c.at >= era.from && c.at <= target && c.at < era.to)
-  return usable.length ? { era, copy: usable[usable.length - 1] } : null
+  return usable.length ? { era, copies: usable.reverse() } : null
 }
 
 async function eras(slug: string): Promise<Era[]> {
@@ -139,7 +139,10 @@ export async function restoreTo(slug: string, target: Date): Promise<{ restoredT
   try {
     // Everything that can fail without touching the project comes first.
     const base = path.join(work, 'base.tar')
-    if (!(await dumpBaseCopy(plan.copy.id, slug, base))) throw new PitrError('The copy for that moment does not hold this project', 409)
+    // A snapshot taken while the database could not be copied does not hold it; the one before does.
+    let held = false
+    for (const copy of plan.copies) if ((held = await dumpBaseCopy(copy.id, slug, base))) break
+    if (!held) throw new PitrError('No copy from before that moment holds this project', 409)
     if (plan.era.current) {
       // A commit after the target, so that recovery has something to stop at, and close the segment.
       await psql(slug, "select pg_logical_emit_message(true, 'smbt', 'restore')")
