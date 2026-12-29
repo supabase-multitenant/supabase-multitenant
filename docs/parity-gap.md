@@ -103,7 +103,7 @@ New projects run gotrue 2.200.0, on which the sign-in settings were proven; olde
 | Organizations, members, roles, custom roles | Works | in the panel; role matrix in tests |
 | Access tokens | Works | platform API used for this run |
 | Backups: daily, now, download, restore, import | Works | issue #127 acceptance run |
-| Point-in-time recovery | Partly | proven from the command line (spec 014); nothing to click |
+| Point-in-time recovery | Works | from the Backups page: restore in place to a moment, both back and forward again; the replaced data directory is kept. Stored files are not restored, as on Cloud (test VM, 2026-12-30) |
 | Copy of backups outside the host | Postponed | owner, 2026-12-29 |
 | Pause and resume | Partly | works; a paused host does not say it is paused, [#126](https://github.com/supabase-multitenant/supabase-multitenant/issues/126) |
 | Logs explorer | Partly | panel page with service, severity, search; no Studio explorer, no log drains |
