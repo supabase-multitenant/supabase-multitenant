@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { AUTH_FIELDS, combinedError, fieldError, rateLimitHeader, wireAuthSettings } from '../src/lib/auth-settings-fields'
+import { AUTH_FIELDS, combinedError, fieldError, needsAddressHeader, wireAuthSettings } from '../src/lib/auth-settings-fields'
 
 const COMPOSE = `services:
   auth:
@@ -29,9 +29,9 @@ describe('sign-in settings', () => {
     expect(combinedError({ GOTRUE_HOOK_SEND_SMS_URI: 'https://h.test' })).toMatch(/signing secret/)
   })
 
-  it('names the address header only when a per-address limit is set', () => {
-    expect(rateLimitHeader({ GOTRUE_RATE_LIMIT_OTP: '5' })).toBe('X-Real-Ip')
-    expect(rateLimitHeader({ GOTRUE_RATE_LIMIT_EMAIL_SENT: '5', GOTRUE_RATE_LIMIT_HEADER: 'X-Real-Ip' })).toBeNull()
+  it('turns the address header on with a per-address limit, and only then', () => {
+    expect(needsAddressHeader({ GOTRUE_RATE_LIMIT_OTP: '5' })).toBe(true)
+    expect(needsAddressHeader({ GOTRUE_RATE_LIMIT_OTP: null, GOTRUE_RATE_LIMIT_EMAIL_SENT: '5' })).toBe(false)
   })
 
   it('has one field per setting', () => {

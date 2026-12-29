@@ -43,6 +43,14 @@ export const NOTIFICATIONS = [
   ['MFA_FACTOR_UNENROLLED', 'Second factor removed'],
 ] as const
 
+/**
+ * The service ignores every per-address limit unless it is told which header holds the caller's
+ * address. Traefik sets `X-Real-Ip` itself and drops what a client sends. Mails and SMS per hour are
+ * counted without it.
+ */
+export const RATE_LIMIT_HEADER = 'GOTRUE_RATE_LIMIT_HEADER'
+export const CALLER_ADDRESS_HEADER = 'X-Real-Ip'
+
 export const AUTH_FIELDS: AuthField[] = [
   f('Sign-ups', 'DISABLE_SIGNUP', 'Stop new sign-ups', 'bool'),
   f('Sign-ups', 'ENABLE_ANONYMOUS_USERS', 'Anonymous sign-in', 'bool'),
@@ -70,6 +78,10 @@ export const AUTH_FIELDS: AuthField[] = [
   f('CAPTCHA', 'GOTRUE_SECURITY_CAPTCHA_PROVIDER', 'Provider', 'choice', { options: [['hcaptcha', 'hCaptcha'], ['turnstile', 'Cloudflare Turnstile']] }),
   f('CAPTCHA', 'GOTRUE_SECURITY_CAPTCHA_SECRET', 'Secret key', 'secret'),
 
+  f('Rate limits', RATE_LIMIT_HEADER, 'Limit calls per caller address', 'choice', {
+    options: [[CALLER_ADDRESS_HEADER, 'On']],
+    hint: 'On for new projects. Without it the per-address limits below do nothing',
+  }),
   f('Rate limits', 'GOTRUE_SMTP_MAX_FREQUENCY', 'Minimum time between mails to one user', 'duration', { hint: 'default 1m' }),
   rate('EMAIL_SENT', 'E-mails per hour', 'default 30'),
   rate('SMS_SENT', 'SMS per hour', 'default 30'),
@@ -130,14 +142,9 @@ export function fieldError(key: string, value: string): string | null {
   return null
 }
 
-/**
- * The service ignores every per-address limit unless it is told which header holds the caller's
- * address. Traefik sets `X-Real-Ip` itself and drops what a client sends. Mails and SMS per hour are
- * counted without it.
- */
-export function rateLimitHeader(env: Record<string, string>): string | null {
-  const perAddress = Object.keys(env).some((key) => /^GOTRUE_RATE_LIMIT_(?!HEADER$|EMAIL_SENT$|SMS_SENT$)/.test(key))
-  return perAddress ? 'X-Real-Ip' : null
+/** True when these changes set a limit that would be ignored without the header. */
+export function needsAddressHeader(changes: Record<string, string | null>): boolean {
+  return Object.entries(changes).some(([key, value]) => value !== null && /^GOTRUE_RATE_LIMIT_(?!HEADER$|EMAIL_SENT$|SMS_SENT$)/.test(key))
 }
 
 /** What the settings must satisfy together, given everything that will be in force. */
