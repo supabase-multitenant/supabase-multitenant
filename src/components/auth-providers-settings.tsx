@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
+import { CopyField } from '@/components/copy-field'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -138,7 +139,7 @@ export function AuthProvidersSettings({ projectId }: { projectId: string }) {
               <div className="px-3 pb-3 space-y-3 border-t pt-3">
                 <div>
                   <Label>Callback URL to register with {provider.label}</Label>
-                  <Input readOnly value={provider.callbackUrl} onFocus={(event) => event.target.select()} />
+                  <CopyField label="Callback URL" value={provider.callbackUrl} />
                   <p className="text-xs text-muted-foreground mt-1">
                     Create the app at{' '}
                     <a className="underline" href={provider.consoleUrl} target="_blank" rel="noreferrer">

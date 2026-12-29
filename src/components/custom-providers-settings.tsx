@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
+import { CopyField } from '@/components/copy-field'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -123,7 +124,7 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
         {message && <div className={`rounded px-3 py-2 text-sm ${message.ok ? 'text-green-500' : 'text-red-500'}`}>{message.text}</div>}
         <div>
           <Label>Callback URL to register with the provider</Label>
-          <Input readOnly value={callbackUrl} onFocus={(e) => e.target.select()} />
+          <CopyField label="Callback URL" value={callbackUrl} />
         </div>
         {providers.map((p) => (
           <div key={p.identifier} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
