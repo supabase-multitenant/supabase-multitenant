@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { AUTH_PROVIDERS, ensureAuthProviderEnv, providerEnvEntries, validateProviderInput } from '../src/lib/auth-providers'
 import { authUrlEntries, authUrls, validateAuthUrls } from '../src/lib/auth-urls'
-import { customProviderBody, providerFields } from '../src/lib/custom-providers'
+import { customProviderBody, deleteCustomProvider, providerFields } from '../src/lib/custom-providers'
+
+vi.mock('@/lib/tenant-storage', () => ({
+  TenantStorageError: class extends Error {},
+  storageTarget: async () => ({ apiUrl: 'https://p.example.test', key: 'k' }),
+}))
 
 const none = { hasSecret: false, hasClientId: false }
 
@@ -45,6 +50,14 @@ describe('redirect URLs', () => {
 })
 
 describe('custom providers', () => {
+  it('removes by the identifier as it is, colon and all', async () => {
+    const fetched = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetched)
+    await deleteCustomProvider('p', 'custom:acme')
+    expect(fetched.mock.calls[0]).toMatchObject(['https://p.example.test/auth/v1/admin/custom-providers/custom:acme', { method: 'DELETE' }])
+    vi.unstubAllGlobals()
+  })
+
   const oidc = { type: 'oidc' as const, identifier: 'acme', name: 'Acme', clientId: 'id', clientSecret: 's', issuer: 'https://id.acme.test' }
 
   it('prefixes the identifier and asks for the basic scopes', () => {

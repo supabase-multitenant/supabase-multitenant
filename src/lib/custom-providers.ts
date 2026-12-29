@@ -98,5 +98,6 @@ export async function createCustomProvider(projectId: string, input: CustomProvi
 
 export async function deleteCustomProvider(projectId: string, identifier: string) {
   if (!/^custom:[a-z0-9:-]+$/.test(identifier)) throw new CustomProviderError('Unknown provider', 404)
-  await call(projectId, `/${encodeURIComponent(identifier)}`, { method: 'DELETE' })
+  // As it is: the service does not decode `%3A`, and the pattern above leaves nothing to escape.
+  await call(projectId, `/${identifier}`, { method: 'DELETE' })
 }
