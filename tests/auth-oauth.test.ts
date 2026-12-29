@@ -4,6 +4,8 @@ import { AUTH_PROVIDERS, ensureAuthProviderEnv, providerEnvEntries, validateProv
 import { authUrlEntries, authUrls, validateAuthUrls } from '../src/lib/auth-urls'
 import { customProviderBody, deleteCustomProvider, providerFields, updateCustomProvider } from '../src/lib/custom-providers'
 
+// No project files here; the compose wiring is for a real project.
+vi.mock('@/lib/db', () => ({ prisma: { project: { findUnique: async () => null } } }))
 vi.mock('@/lib/tenant-storage', () => ({
   TenantStorageError: class extends Error {},
   storageTarget: async () => ({ apiUrl: 'https://p.example.test', key: 'k' }),

@@ -107,7 +107,7 @@ export async function listCustomProviders(projectId: string) {
  */
 async function wireCallback(projectId: string) {
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { slug: true } })
-  if (!project) throw new CustomProviderError('No such project', 404)
+  if (!project) return // the call that follows says so
   const file = path.join(getProjectsBasePath(), project.slug, 'docker', 'docker-compose.yml')
   const compose = await fs.readFile(file, 'utf8').catch(() => null)
   if (compose === null || ensureAuthProviderEnv(compose) === compose) return
