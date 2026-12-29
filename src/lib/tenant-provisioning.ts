@@ -221,10 +221,8 @@ export async function writeTenantRouterFile(input: {
   )
 
   const { apiHost, studioHost } = tenantHosts(input.slug, input.baseDomain)
-  const hosts = [apiHost, studioHost]
-  if (input.customApiDomain) hosts.push(input.customApiDomain)
-  if (input.customStudioDomain) hosts.push(input.customStudioDomain)
-  await pruneRouterFilesClaimingHosts(hosts, file)
+  // Older files are replaced for the platform's own hosts only: a custom domain deletes nothing.
+  await pruneRouterFilesClaimingHosts([apiHost, studioHost], file)
 
   return file
 }

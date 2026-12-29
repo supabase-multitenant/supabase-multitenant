@@ -6,6 +6,7 @@ import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
 import { prisma } from '@/lib/db'
 import { projectDomainOf, publicUrlEntries } from '@/lib/project-domain'
 import { applySettings } from '@/lib/settings-apply'
+import { hostInUse } from '@/lib/host-claims'
 import {
   getCertificateInfo,
   verifyDomain,
@@ -208,6 +209,12 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
         where: { studioDomain, id: { not: project.id } },
       })
       if (taken) return NextResponse.json({ error: 'Studio domain is already in use' }, { status: 409 })
+    }
+
+    for (const value of [domain, studioDomain]) {
+      if (value && (await hostInUse(value, project))) {
+        return NextResponse.json({ error: `${value} is already in use` }, { status: 409 })
+      }
     }
 
     const apiCheck = domain ? await verifyDomain(domain) : null

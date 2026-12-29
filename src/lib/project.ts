@@ -47,6 +47,7 @@ import { serializeEnvFile, validateFunctionSecrets } from './function-secrets'
 import { generateJwtSecret, mintProjectKeys } from './supabase-jwt'
 import { enableKeyLines, newApiKeys } from './api-keys'
 import { withCronDatabase } from './cron-database'
+import { freeName } from './host-claims'
 import { ensureAuthProviderEnv } from './auth-providers'
 import { projectDomainOf } from './project-domain'
 
@@ -216,19 +217,22 @@ export async function createProject(
     if (passwordError) return { success: false, error: passwordError }
     // Generate unique slug
     const timestamp = Date.now()
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${timestamp}`
-
-    // Create project in database
-    const project = await prisma.project.create({
-      data: {
-        name,
-        slug,
-        description,
-        ownerId: userId,
-        organizationId: options.organizationId ?? null,
-        region: options.region ?? null,
-      },
+    // Two projects of one name must not share an address: the later one gets `name-2`.
+    const project = await withProjectLock('new-project', async () => {
+      const existing = await prisma.project.findMany({ select: { slug: true } })
+      const slug = `${freeName(name.toLowerCase().replace(/[^a-z0-9]/g, '-'), existing.map((p) => p.slug))}-${timestamp}`
+      return prisma.project.create({
+        data: {
+          name,
+          slug,
+          description,
+          ownerId: userId,
+          organizationId: options.organizationId ?? null,
+          region: options.region ?? null,
+        },
+      })
     })
+    const slug = project.slug
 
     // Create project directory
     const projectDir = path.join(getProjectsBasePath(), slug)

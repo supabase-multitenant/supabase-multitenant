@@ -19,5 +19,11 @@ export function readableEnv(rows: Array<{ key: string; value: string }>): Record
   return Object.fromEntries(rows.filter((r) => !isOwnedElsewhere(r.key) && !WRITE_ONLY.test(r.key)).map((r) => [r.key, r.value]))
 }
 
+/**
+ * Set by the platform and shown, never written from the editor: the project's hostnames and gateway
+ * slot. Routing is built from them, so a changed one could claim an address that is not the project's.
+ */
+export const isPlatformSet = (key: string) => /^(GATEWAY_|GW_)/.test(key)
+
 /** Once a project has signing keys, these three change only by rotating, which keeps the sets in step. */
 export const ROTATE_ONLY = ['JWT_SECRET', 'ANON_KEY', 'SERVICE_ROLE_KEY']

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { signingKeys } from '@/lib/api-keys'
 import { hasDatabase } from '@/lib/fresh-secrets'
-import { ROTATE_ONLY, isOwnedElsewhere, readableEnv } from '@/lib/env-owned'
+import { isPlatformSet, ROTATE_ONLY, isOwnedElsewhere, readableEnv } from '@/lib/env-owned'
 import { updateProjectEnvVars } from '@/lib/project'
 import { prisma } from '@/lib/db'
 import { recordAudit, requireProjectPermission } from '@/lib/access'
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     // A merge: the editor sends what was changed on it, and has no way to delete a setting.
     const changes = Object.fromEntries(
       Object.entries(envVars as Record<string, unknown>)
-        .filter(([key, value]) => typeof value === 'string' && !isOwnedElsewhere(key))
+        .filter(([key, value]) => typeof value === 'string' && !isOwnedElsewhere(key) && !isPlatformSet(key))
         .map(([key, value]) => [key, value as string])
     )
     const signed: Record<string, string> = {}
