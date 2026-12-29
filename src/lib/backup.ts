@@ -625,6 +625,17 @@ export async function restoreDatabaseBackup(
     const cpList = await run('docker', ['cp', hostList, `${container}:${listInContainer}`])
     if (cpList.code !== 0) throw new Error(`Could not hand the restore plan to ${target.slug}: ${cpList.stderr.slice(-300)}`)
 
+    // Checked before the first change: failing later would leave the target's end users deleted.
+    if (listingHasStorageObjects(listing.stdout)) {
+      const has = await run('docker', [
+        'exec', container, 'psql', '-U', 'postgres', '-d', database, '-tAc',
+        "select to_regclass('storage.objects') is not null",
+      ])
+      if (has.code !== 0 || has.stdout.trim() !== 't') {
+        throw new Error(`This backup holds Storage data: enable Storage on ${target.slug} first. Nothing was changed.`)
+      }
+    }
+
     if (listingHasEndUsers(listing.stdout)) {
       // The backup's end users replace whoever is there now; loading them next to existing rows
       // would collide on id. CASCADE also clears sessions/tokens, which belonged to those users.

@@ -59,7 +59,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     console.error('Restore backup error:', error)
     const message = error instanceof Error ? error.message : 'Restore failed'
     // A guard rejection is the caller's problem, not a server fault.
-    const status = /must be "active"|already has|Only database backups/.test(message) ? 409 : 500
+    const status = /must be "active"|already has|Only database backups|enable Storage/.test(message) ? 409 : 500
     return NextResponse.json({ error: message }, { status })
   }
 }

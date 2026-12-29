@@ -36,7 +36,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
       )
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Restore failed'
-      const status = /must be "active"|already has|Only database backups/.test(message) ? 409 : 500
+      const status = /must be "active"|already has|Only database backups|enable Storage/.test(message) ? 409 : 500
       return NextResponse.json({ error: message }, { status })
     }
 
