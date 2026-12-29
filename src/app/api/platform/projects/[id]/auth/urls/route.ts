@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
 import { readAuthUrls, saveAuthUrls } from '@/lib/auth-provider-settings'
 import { prisma } from '@/lib/db'
+import { recordTokenAudit } from '@/lib/token-audit'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
 export async function POST(request: NextRequest, { params }: RouteContext) {
   try {
-    await requirePlatformAccess(request, 'admin')
+    const actor = await requirePlatformAccess(request, 'admin')
     const id = await projectId((await params).id)
     if (!id) return missing()
     const body = (await request.json().catch(() => null)) as { siteUrl?: unknown; redirectUrls?: unknown } | null
@@ -35,7 +36,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'Send {"siteUrl": "...", "redirectUrls": [...]}' }, { status: 400 })
     }
     const result = await saveAuthUrls(id, { siteUrl: body.siteUrl, redirectUrls: body.redirectUrls.map(String) })
-    return result.ok ? NextResponse.json(result.urls) : NextResponse.json({ error: result.error }, { status: result.status })
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+    await recordTokenAudit(actor, 'project.auth_urls_write', id, { redirectUrls: result.urls.redirectUrls.length })
+    return NextResponse.json(result.urls)
   } catch (error) {
     return apiTokenErrorResponse(error)
   }

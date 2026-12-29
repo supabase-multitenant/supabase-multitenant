@@ -18,7 +18,7 @@ jobs:
   validate:
     name: Validate Build
     runs-on: ubuntu-latest
-    if: "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}"
+    if: "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')) }}"
     
     permissions:
       contents: read
@@ -48,9 +48,11 @@ jobs:
 
       - name: Lint & Type Check
         run: |
-          npm run lint &
-          npx tsc --noEmit &
-          wait
+          npm run lint
+          npx tsc --noEmit
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build

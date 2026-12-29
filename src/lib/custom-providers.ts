@@ -36,11 +36,12 @@ export function providerFields(raw: Record<string, unknown>): Record<string, unk
   return Object.fromEntries(SHOWN.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]))
 }
 
-export function customProviderBody(input: CustomProviderInput): Record<string, unknown> | string {
+/** With `keepSecret` an empty secret is left out, which keeps the stored one. */
+export function customProviderBody(input: CustomProviderInput, keepSecret = false): Record<string, unknown> | string {
   const identifier = input.identifier?.startsWith('custom:') ? input.identifier : `custom:${input.identifier ?? ''}`
   if (!/^custom:[a-z0-9][a-z0-9:-]{0,42}$/.test(identifier)) return 'The identifier uses a-z, 0-9 and "-"'
-  if (!input.name?.trim() || !input.clientId?.trim() || !input.clientSecret) {
-    return 'Name, client ID and client secret are required'
+  if (!input.name?.trim() || !input.clientId?.trim() || (!input.clientSecret && !keepSecret)) {
+    return keepSecret ? 'Name and client ID are required' : 'Name, client ID and client secret are required'
   }
   const https = (u?: string) => /^https:\/\/\S+$/.test(u ?? '')
   const base = {
@@ -48,7 +49,7 @@ export function customProviderBody(input: CustomProviderInput): Record<string, u
     identifier,
     name: input.name.trim(),
     client_id: input.clientId.trim(),
-    client_secret: input.clientSecret,
+    ...(input.clientSecret ? { client_secret: input.clientSecret } : {}),
     scopes: input.scopes?.length ? input.scopes : input.type === 'oidc' ? ['openid', 'email', 'profile'] : ['email'],
   }
   if (input.type === 'oidc') {
@@ -94,6 +95,41 @@ export async function createCustomProvider(projectId: string, input: CustomProvi
   if (typeof body === 'string') throw new CustomProviderError(body, 400)
   const created = await call(projectId, '', { method: 'POST', body: JSON.stringify(body) })
   return providerFields(created.body)
+}
+
+/**
+ * Changes a provider in place. The identifier and type stay, so the people who signed in with it keep
+ * their accounts. What is not sent stays as it is; an empty secret keeps the stored one.
+ */
+export async function updateCustomProvider(
+  projectId: string,
+  identifier: string,
+  input: Partial<CustomProviderInput> & { enabled?: boolean }
+) {
+  if (!/^custom:[a-z0-9:-]+$/.test(identifier)) throw new CustomProviderError('Unknown provider', 404)
+  const stored = (await call(projectId, `/${identifier}`)).body as Record<string, unknown>
+  const text = (sent: string | undefined, key: string) => sent ?? (stored[key] as string | undefined)
+  const body = customProviderBody(
+    {
+      type: stored.provider_type as 'oidc' | 'oauth2',
+      identifier,
+      name: text(input.name, 'name') ?? '',
+      clientId: text(input.clientId, 'client_id') ?? '',
+      clientSecret: input.clientSecret ?? '',
+      issuer: text(input.issuer, 'issuer'),
+      authorizationUrl: text(input.authorizationUrl, 'authorization_url'),
+      tokenUrl: text(input.tokenUrl, 'token_url'),
+      userinfoUrl: text(input.userinfoUrl, 'userinfo_url'),
+      scopes: input.scopes ?? (stored.scopes as string[] | undefined),
+    },
+    true
+  )
+  if (typeof body === 'string') throw new CustomProviderError(body, 400)
+  delete body.identifier
+  delete body.provider_type
+  if (typeof input.enabled === 'boolean') body.enabled = input.enabled
+  const updated = await call(projectId, `/${identifier}`, { method: 'PUT', body: JSON.stringify(body) })
+  return providerFields(updated.body)
 }
 
 export async function deleteCustomProvider(projectId: string, identifier: string) {

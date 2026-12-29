@@ -13,6 +13,11 @@ interface CustomProvider {
   provider_type: string
   client_id: string
   issuer?: string
+  authorization_url?: string
+  token_url?: string
+  userinfo_url?: string
+  scopes?: string[]
+  enabled?: boolean
 }
 
 const EMPTY = { identifier: '', name: '', clientId: '', clientSecret: '', issuer: '', authorizationUrl: '', tokenUrl: '', userinfoUrl: '', scopes: '' }
@@ -28,6 +33,7 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
   const [type, setType] = useState<'oidc' | 'oauth2'>('oidc')
   const [form, setForm] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const path = `/api/projects/${projectId}/auth/custom-providers`
 
@@ -52,12 +58,43 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
       if (!response.ok) return setMessage({ ok: false, text: data.error ?? `Failed (${response.status})` })
       setMessage({ ok: true, text: done })
       setForm(EMPTY)
+      setEditing(null)
       await load()
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : 'Failed' })
     } finally {
       setBusy(false)
     }
+  }
+
+  function edit(p: CustomProvider) {
+    setEditing(p.identifier)
+    setMessage(null)
+    setType(p.provider_type === 'oauth2' ? 'oauth2' : 'oidc')
+    setForm({
+      identifier: p.identifier,
+      name: p.name,
+      clientId: p.client_id,
+      clientSecret: '',
+      issuer: p.issuer ?? '',
+      authorizationUrl: p.authorization_url ?? '',
+      tokenUrl: p.token_url ?? '',
+      userinfoUrl: p.userinfo_url ?? '',
+      scopes: (p.scopes ?? []).join(' '),
+    })
+  }
+
+  const json = (method: string, body: unknown): RequestInit => ({
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const one = (identifier: string) => `${path}?identifier=${encodeURIComponent(identifier)}`
+
+  function submit() {
+    const scopes = form.scopes.split(/\s+/).filter(Boolean)
+    if (!editing) return void send(path, json('POST', { ...form, type, scopes }), 'Provider added.')
+    void send(one(editing), json('PATCH', { ...form, scopes: scopes.length ? scopes : undefined }), 'Provider saved.')
   }
 
   const field = (name: Field, label: string, secret = false) => (
@@ -92,18 +129,26 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
           <div key={p.identifier} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
             <div className="min-w-0 text-sm">
               <div className="font-medium">{p.name}</div>
-              <div className="truncate text-muted-foreground">{p.identifier} · {p.provider_type} · {p.issuer ?? p.client_id}</div>
+              <div className="truncate text-muted-foreground">{p.identifier} · {p.provider_type} · {p.issuer ?? p.client_id}{p.enabled ? '' : ' · off'}</div>
             </div>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => void send(`${path}?identifier=${encodeURIComponent(p.identifier)}`, { method: 'DELETE' }, `${p.name} removed.`)}
-            >
-              Remove
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => edit(p)}>
+                Edit
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => void send(one(p.identifier), json('PATCH', { enabled: !p.enabled }), `${p.name} ${p.enabled ? 'turned off' : 'turned on'}.`)}
+              >
+                {p.enabled ? 'Turn off' : 'Turn on'}
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => void send(one(p.identifier), { method: 'DELETE' }, `${p.name} removed.`)}>
+                Remove
+              </Button>
+            </div>
           </div>
         ))}
-        {PRESETS.map(({ label, ...preset }) => (
+        {!editing && PRESETS.map(({ label, ...preset }) => (
           <Button
             key={preset.identifier}
             variant="outline"
@@ -117,15 +162,15 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
         ))}
         <div>
           <Label htmlFor="custom_type">Type</Label>
-          <select id="custom_type" className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={type} onChange={(e) => setType(e.target.value as 'oidc' | 'oauth2')}>
+          <select id="custom_type" disabled={!!editing} className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={type} onChange={(e) => setType(e.target.value as 'oidc' | 'oauth2')}>
             <option value="oidc">OpenID Connect (discovered from the issuer)</option>
             <option value="oauth2">OAuth 2.0 (URLs given by hand)</option>
           </select>
         </div>
         {field('name', 'Name')}
-        {field('identifier', 'Identifier (custom:…)')}
+        {editing ? <p className="text-sm text-muted-foreground">Editing {editing}. The identifier stays, so people keep their accounts.</p> : field('identifier', 'Identifier (custom:…)')}
         {field('clientId', 'Client ID')}
-        {field('clientSecret', 'Client secret', true)}
+        {field('clientSecret', editing ? 'Client secret (empty keeps the current one)' : 'Client secret', true)}
         {type === 'oidc' ? (
           field('issuer', 'Issuer URL')
         ) : (
@@ -136,18 +181,22 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
           </>
         )}
         {field('scopes', 'Scopes, space separated (optional)')}
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void send(path, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ...form, type, scopes: form.scopes.split(/\s+/).filter(Boolean) }),
-            }, 'Provider added.')
-          }
-        >
-          {busy ? 'Saving…' : 'Add provider'}
-        </Button>
+        <div className="flex gap-2">
+          <Button disabled={busy} onClick={submit}>
+            {busy ? 'Saving…' : editing ? 'Save changes' : 'Add provider'}
+          </Button>
+          {editing && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditing(null)
+                setForm(EMPTY)
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

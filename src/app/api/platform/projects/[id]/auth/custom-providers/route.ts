@@ -6,8 +6,10 @@ import {
   createCustomProvider,
   deleteCustomProvider,
   listCustomProviders,
+  updateCustomProvider,
 } from '@/lib/custom-providers'
 import { prisma } from '@/lib/db'
+import { recordTokenAudit } from '@/lib/token-audit'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -34,11 +36,27 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
 export async function POST(request: NextRequest, { params }: RouteContext) {
   try {
-    await requirePlatformAccess(request, 'admin')
+    const actor = await requirePlatformAccess(request, 'admin')
     const id = await projectId((await params).id)
     if (!id) return missing()
     const provider = await createCustomProvider(id, await request.json().catch(() => ({})))
+    await recordTokenAudit(actor, 'project.custom_provider_create', id, { identifier: String(provider.identifier) })
     return NextResponse.json({ provider }, { status: 201 })
+  } catch (error) {
+    if (error instanceof CustomProviderError) return NextResponse.json({ error: error.message }, { status: error.status })
+    return apiTokenErrorResponse(error)
+  }
+}
+
+export async function PATCH(request: NextRequest, { params }: RouteContext) {
+  try {
+    const actor = await requirePlatformAccess(request, 'admin')
+    const id = await projectId((await params).id)
+    if (!id) return missing()
+    const identifier = request.nextUrl.searchParams.get('identifier') ?? ''
+    const provider = await updateCustomProvider(id, identifier, await request.json().catch(() => ({})))
+    await recordTokenAudit(actor, 'project.custom_provider_update', id, { identifier })
+    return NextResponse.json({ provider })
   } catch (error) {
     if (error instanceof CustomProviderError) return NextResponse.json({ error: error.message }, { status: error.status })
     return apiTokenErrorResponse(error)
@@ -47,11 +65,12 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
 export async function DELETE(request: NextRequest, { params }: RouteContext) {
   try {
-    await requirePlatformAccess(request, 'admin')
+    const actor = await requirePlatformAccess(request, 'admin')
     const id = await projectId((await params).id)
     if (!id) return missing()
     const identifier = request.nextUrl.searchParams.get('identifier') ?? ''
     await deleteCustomProvider(id, identifier)
+    await recordTokenAudit(actor, 'project.custom_provider_delete', id, { identifier })
     return NextResponse.json({ deleted: identifier })
   } catch (error) {
     if (error instanceof CustomProviderError) return NextResponse.json({ error: error.message }, { status: error.status })

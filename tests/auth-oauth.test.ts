@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { AUTH_PROVIDERS, ensureAuthProviderEnv, providerEnvEntries, validateProviderInput } from '../src/lib/auth-providers'
 import { authUrlEntries, authUrls, validateAuthUrls } from '../src/lib/auth-urls'
-import { customProviderBody, deleteCustomProvider, providerFields } from '../src/lib/custom-providers'
+import { customProviderBody, deleteCustomProvider, providerFields, updateCustomProvider } from '../src/lib/custom-providers'
 
 vi.mock('@/lib/tenant-storage', () => ({
   TenantStorageError: class extends Error {},
@@ -59,6 +59,20 @@ describe('custom providers', () => {
   })
 
   const oidc = { type: 'oidc' as const, identifier: 'acme', name: 'Acme', clientId: 'id', clientSecret: 's', issuer: 'https://id.acme.test' }
+
+  it('edits in place and keeps the secret when none is typed', async () => {
+    const stored = { provider_type: 'oidc', identifier: 'custom:acme', name: 'Acme', client_id: 'id', issuer: 'https://id.acme.test', scopes: ['openid'] }
+    const fetched = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(stored), { status: 200 }))
+    vi.stubGlobal('fetch', fetched)
+    await updateCustomProvider('p', 'custom:acme', { name: 'New', identifier: 'custom:other', clientSecret: '' })
+    const [url, init] = fetched.mock.calls[1]
+    expect(url).toBe('https://p.example.test/auth/v1/admin/custom-providers/custom:acme')
+    expect(init?.method).toBe('PUT')
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'New', client_id: 'id', issuer: 'https://id.acme.test', scopes: ['openid'] })
+    await updateCustomProvider('p', 'custom:acme', { enabled: false, clientSecret: 'n' })
+    expect(JSON.parse(String(fetched.mock.calls[3][1]?.body))).toMatchObject({ enabled: false, client_secret: 'n' })
+    vi.unstubAllGlobals()
+  })
 
   it('prefixes the identifier and asks for the basic scopes', () => {
     expect(customProviderBody(oidc)).toMatchObject({ identifier: 'custom:acme', scopes: ['openid', 'email', 'profile'] })

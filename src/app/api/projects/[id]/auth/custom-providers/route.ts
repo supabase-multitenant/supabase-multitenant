@@ -6,6 +6,7 @@ import {
   createCustomProvider,
   deleteCustomProvider,
   listCustomProviders,
+  updateCustomProvider,
 } from '@/lib/custom-providers'
 
 interface RouteContext {
@@ -53,6 +54,20 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const provider = await createCustomProvider(id, await request.json().catch(() => ({})))
     await allowed.audit('project.custom_provider_create', String(provider.identifier))
     return NextResponse.json({ provider }, { status: 201 })
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+export async function PATCH(request: NextRequest, { params }: RouteContext) {
+  const { id } = await params
+  const allowed = await write(request, id)
+  if (allowed.response) return allowed.response
+  const identifier = request.nextUrl.searchParams.get('identifier') ?? ''
+  try {
+    const provider = await updateCustomProvider(id, identifier, await request.json().catch(() => ({})))
+    await allowed.audit('project.custom_provider_update', identifier)
+    return NextResponse.json({ provider })
   } catch (error) {
     return fail(error)
   }
