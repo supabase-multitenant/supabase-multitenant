@@ -907,6 +907,8 @@ async function deleteProjectLocked(projectId: string) {
       })
 
       // Delete the project itself
+      // Kept apart from the project row, so they do not go with it by themselves.
+      await prisma.panelSettings.deleteMany({ where: { OR: [{ key: { startsWith: `mail:${projectId}:` } }, { key: { startsWith: `ai:${projectId}:` } }] } })
       await prisma.project.delete({
         where: { id: projectId },
       })
