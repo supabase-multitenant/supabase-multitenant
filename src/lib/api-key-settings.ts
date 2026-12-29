@@ -1,7 +1,10 @@
+import { randomBytes } from 'node:crypto'
+
 import { OPAQUE_ENV, type OpaqueKind, enableKeyLines, newApiKeys, opaqueKey } from '@/lib/api-keys'
 import { prisma } from '@/lib/db'
 import { SettingsRolledBack, applySettings } from '@/lib/settings-apply'
 import { syncSharedGateway } from '@/lib/tenant-gateway-apply'
+import { storageTarget } from '@/lib/tenant-storage'
 
 export class ApiKeyError extends Error {
   constructor(
@@ -10,6 +13,26 @@ export class ApiKeyError extends Error {
   ) {
     super(message)
   }
+}
+
+/**
+ * What a removed key is replaced with. Not empty: the gateway translates keys only while both are
+ * set, so an empty one would switch the other off too. Nobody is ever shown this value.
+ */
+const REVOKED = 'revoked_'
+const shown = (value: string | undefined) => (!value || value.startsWith(REVOKED) ? '' : value)
+
+/** Waits until the gateway, which reloads a moment after its file changes, treats a key as expected. */
+async function gatewayTakes(projectId: string, key: string, accepted: boolean) {
+  const { apiUrl } = await storageTarget(projectId)
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const status = await fetch(`${apiUrl}/auth/v1/settings`, { headers: { apikey: key }, redirect: 'manual' })
+      .then((r) => r.status)
+      .catch(() => 0)
+    if (status === (accepted ? 200 : 401)) return
+    await new Promise((done) => setTimeout(done, 1000))
+  }
+  throw new ApiKeyError('The keys are saved, but the gateway has not taken them up yet. Check the gateway.', 502)
 }
 
 /** Everything that verifies or hands out keys. */
@@ -32,10 +55,10 @@ export interface ApiKeyState {
 
 export async function readApiKeys(projectId: string, reveal = false): Promise<ApiKeyState> {
   const { env } = await load(projectId)
-  const secret = env.SUPABASE_SECRET_KEY ?? ''
+  const secret = shown(env.SUPABASE_SECRET_KEY)
   return {
     signingKeys: Boolean(env.JWT_KEYS),
-    publishableKey: env.SUPABASE_PUBLISHABLE_KEY ?? '',
+    publishableKey: shown(env.SUPABASE_PUBLISHABLE_KEY),
     secretKey: reveal || !secret ? secret : `${secret.slice(0, 14)}…`,
   }
 }
@@ -58,7 +81,9 @@ export async function enableApiKeys(projectId: string): Promise<ApiKeyState> {
   const { env } = await load(projectId)
   if (env.JWT_KEYS) throw new ApiKeyError('This project already has signing keys')
   if (!env.JWT_SECRET) throw new ApiKeyError('This project has no JWT secret recorded')
-  await apply(projectId, newApiKeys(env.JWT_SECRET), KEY_SERVICES, enableKeyLines)
+  const keys = newApiKeys(env.JWT_SECRET)
+  await apply(projectId, keys, KEY_SERVICES, enableKeyLines)
+  await gatewayTakes(projectId, keys.SUPABASE_PUBLISHABLE_KEY, true)
   return readApiKeys(projectId)
 }
 
@@ -66,6 +91,10 @@ export async function enableApiKeys(projectId: string): Promise<ApiKeyState> {
 export async function setOpaqueKey(projectId: string, kind: OpaqueKind, remove = false): Promise<ApiKeyState> {
   const { env } = await load(projectId)
   if (!env.JWT_KEYS) throw new ApiKeyError('Turn the new keys on first')
-  await apply(projectId, { [OPAQUE_ENV[kind]]: remove ? '' : opaqueKey(kind) }, OPAQUE_SERVICES, (c) => c)
+  const next = remove ? `${REVOKED}${randomBytes(24).toString('hex')}` : opaqueKey(kind)
+  await apply(projectId, { [OPAQUE_ENV[kind]]: next }, OPAQUE_SERVICES, (c) => c)
+  const before = shown(env[OPAQUE_ENV[kind]])
+  if (before) await gatewayTakes(projectId, before, false)
+  if (!remove) await gatewayTakes(projectId, next, true)
   return readApiKeys(projectId)
 }
