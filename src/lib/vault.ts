@@ -73,6 +73,9 @@ export function snapshotArgs(
       '--exclude',
       path.join(projectsPath, slug, 'docker', 'volumes', 'db', 'data'),
     ]),
+    // What a point-in-time restore kept of the database it replaced.
+    '--exclude',
+    'data.before-restore',
     '--exclude',
     paths.keyFile,
     paths.staging,
@@ -162,6 +165,34 @@ let inFlight: Promise<VaultRun> | null = null
 /** Take one snapshot. A project that cannot be copied is reported, and does not stop the rest. */
 export function runVault(projects: { slug: string }[]): Promise<VaultRun> {
   return (inFlight ??= snapshot(projects).finally(() => (inFlight = null)))
+}
+
+/** Wait for a snapshot that is under way, so that the next one asked for is a new one. */
+export async function settleVault(): Promise<void> {
+  await inFlight?.catch(() => undefined)
+}
+
+/** The platform snapshots, oldest first. */
+export async function vaultSnapshots(): Promise<{ id: string; at: number }[]> {
+  const env = await vaultEnv(vaultPaths())
+  if ((await run('restic', ['cat', 'config'], { env })).code !== 0) return []
+  // Not through `run`'s capture, which keeps only the end of long output.
+  const file = path.join(vaultPaths().data, 'shared', `snapshots-${randomBytes(4).toString('hex')}.json`)
+  try {
+    await must('listing snapshots', 'restic', ['snapshots', '--tag', 'platform', '--json'], { env, stdoutFile: file })
+    const all = JSON.parse(await fs.readFile(file, 'utf8')) as { short_id: string; time: string }[]
+    return all.map((s) => ({ id: s.short_id, at: Date.parse(s.time) })).sort((a, b) => a.at - b.at)
+  } finally {
+    await fs.rm(file, { force: true })
+  }
+}
+
+/** Write one project's database copy out of a snapshot; false when the snapshot has none. */
+export async function dumpBaseCopy(snapshot: string, slug: string, to: string): Promise<boolean> {
+  const paths = vaultPaths()
+  const inside = path.join(paths.staging, 'projects', slug, 'base.tar')
+  const result = await run('restic', ['dump', snapshot, inside], { env: await vaultEnv(paths), stdoutFile: to })
+  return result.code === 0
 }
 
 async function vaultEnv(paths: VaultPaths): Promise<NodeJS.ProcessEnv> {

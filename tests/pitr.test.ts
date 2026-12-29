@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+
+import { planRestore, restorableWindows, type Era } from '../src/lib/pitr'
+
+const eras: Era[] = [
+  { from: 100, to: 200, directory: 'old', current: false },
+  { from: 200, to: 400, directory: 'now', current: true },
+]
+const copies = [{ id: 'early', at: 90 }, { id: 'a', at: 120 }, { id: 'b', at: 150 }, { id: 'c', at: 250 }]
+
+describe('point-in-time restore', () => {
+  it('offers each era from its first copy to its end', () => {
+    expect(restorableWindows(eras, copies).map((w) => [w.first, w.to])).toEqual([[120, 200], [250, 400]])
+    expect(restorableWindows(eras, [{ at: 90 }])).toEqual([])
+  })
+
+  it('takes the newest copy of the same era before the moment, with that era\'s log', () => {
+    expect(planRestore(eras, copies, 140)).toMatchObject({ copy: { id: 'a' }, era: { directory: 'old' } })
+    expect(planRestore(eras, copies, 199)).toMatchObject({ copy: { id: 'b' } })
+    expect(planRestore(eras, copies, 300)).toMatchObject({ copy: { id: 'c' }, era: { directory: 'now' } })
+  })
+
+  it('refuses a moment no copy and log cover', () => {
+    for (const at of [95, 119, 220, 401]) expect(planRestore(eras, copies, at)).toBeNull()
+  })
+})

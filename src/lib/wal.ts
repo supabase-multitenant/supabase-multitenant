@@ -35,6 +35,54 @@ export async function pitrProjects(): Promise<string[]> {
   }
 }
 
+/**
+ * The log is kept in eras. One runs while the stream is unbroken; switching off or restoring ends it,
+ * and it moves to `wal/_history/<slug>/<start>-<end>`, from where those times can still be restored.
+ */
+export const walHistory = (slug: string) => path.join(dataPath(), 'wal', '_history', slug)
+const sinceFile = () => path.join(dataPath(), 'shared', 'pitr-since.json')
+
+async function sinceAll(): Promise<Record<string, number>> {
+  try {
+    return JSON.parse(await fs.readFile(sinceFile(), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+export async function setEraStart(slug: string, at: number | null): Promise<void> {
+  const all = await sinceAll()
+  if (at === null) delete all[slug]
+  else all[slug] = at
+  await fs.mkdir(path.dirname(sinceFile()), { recursive: true })
+  await fs.writeFile(sinceFile(), JSON.stringify(all))
+}
+
+/** When the running era began. A project switched on before eras were recorded: its oldest log. */
+export async function eraStart(slug: string): Promise<number> {
+  const known = (await sinceAll())[slug]
+  if (known) return known
+  const directory = walDirectory(slug)
+  const times = await Promise.all(
+    (await fs.readdir(directory).catch(() => [] as string[])).map(async (name) => (await fs.stat(path.join(directory, name))).mtimeMs)
+  )
+  const start = times.length ? Math.floor(Math.min(...times)) : Date.now()
+  await setEraStart(slug, start)
+  return start
+}
+
+export async function endEra(slug: string, now = Date.now()): Promise<void> {
+  const directory = walDirectory(slug)
+  if ((await fs.readdir(directory).catch(() => [])).length === 0) return
+  const target = path.join(walHistory(slug), `${await eraStart(slug)}-${now}`)
+  await fs.mkdir(path.dirname(target), { recursive: true })
+  await fs.rename(directory, target)
+}
+
+/** While a restore has the database apart, nothing may start a stream for it. */
+const shared = globalThis as unknown as { smbtRestoring?: Set<string> }
+export const restoring = (shared.smbtRestoring ??= new Set<string>())
+
 async function record(slug: string, enabled: boolean): Promise<void> {
   const others = (await pitrProjects()).filter((s) => s !== slug)
   await fs.mkdir(path.dirname(settingFile()), { recursive: true })
@@ -64,6 +112,7 @@ export const databasePort = (inspected: string): string => inspected.match(/(?:^
 
 /** Make the stream exist. Safe to call again and again; a recreated database gets a new receiver. */
 export async function ensureReceiver(slug: string): Promise<void> {
+  if (restoring.has(slug)) return
   const db = `${slug}-db`
   const info = await must(`${slug}: inspect`, 'docker', [
     'inspect', '-f', '{{.State.Running}} {{.Id}} {{.Config.Image}} {{range .Config.Env}}{{println .}}{{end}}', db,
@@ -100,7 +149,9 @@ export async function ensureReceiver(slug: string): Promise<void> {
 }
 
 export async function enablePitr(slug: string): Promise<void> {
+  const already = (await pitrProjects()).includes(slug)
   await ensureReceiver(slug)
+  if (!already) await setEraStart(slug, Date.now())
   await record(slug, true)
 }
 
@@ -112,19 +163,26 @@ export async function disablePitr(slug: string): Promise<void> {
   await sql(slug, 'alter system reset max_slot_wal_keep_size')
   await must(`${slug}: remove rule`, 'docker', ['exec', `${slug}-db`, 'sed', '-i', `/^${HBA_RULE.replace(/\//g, '\\/')}$/d`, HBA])
   await sql(slug, 'select pg_reload_conf()')
+  await endEra(slug)
+  await setEraStart(slug, null)
 }
 
 /** Drop log older than any database copy it could be replayed onto. */
 export async function pruneWal(slug: string, now = Date.now()): Promise<number> {
+  const expired = async (file: string) => now - (await fs.stat(file)).mtimeMs > WAL_KEEP_DAYS * 86_400_000
   const directory = walDirectory(slug)
   let removed = 0
   for (const name of await fs.readdir(directory).catch(() => [] as string[])) {
     if (!/^[0-9A-F]{24}$/.test(name)) continue
     const file = path.join(directory, name)
-    if (now - (await fs.stat(file)).mtimeMs > WAL_KEEP_DAYS * 86_400_000) {
+    if (await expired(file)) {
       await fs.rm(file)
       removed++
     }
+  }
+  for (const era of await fs.readdir(walHistory(slug)).catch(() => [] as string[])) {
+    const ended = Number(era.split('-')[1])
+    if (now - ended > WAL_KEEP_DAYS * 86_400_000) await fs.rm(path.join(walHistory(slug), era), { recursive: true, force: true })
   }
   return removed
 }

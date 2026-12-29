@@ -7,6 +7,7 @@ import { ProjectFunctions } from '@/components/project-functions'
 import { ProjectServices, ProjectStorage } from '@/components/project-storage'
 import { ProjectLogs } from '@/components/project-logs'
 import { ProjectUsage } from '@/components/project-usage'
+import { ProjectPitr } from '@/components/project-pitr'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -227,7 +228,24 @@ export function ProjectClient({
     }
   }
 
-  async function backupNow() {
+  async function removeBackup(backupId: string, fileName: string) {
+    if (!confirm(`Delete ${fileName}? It cannot be brought back.`)) return
+    setBusy(backupId)
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await fetch(`/api/projects/${project.id}/backups/${backupId}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error((await res.json()).error ?? 'Delete failed.')
+      setNotice(`Deleted ${fileName}`)
+      router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Delete failed.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function backupNow(kind: 'database' | 'storage' = 'database') {
     setBusy('backup')
     setError(null)
     setNotice(null)
@@ -235,7 +253,7 @@ export function ProjectClient({
       const res = await fetch(`/api/projects/${project.id}/backups`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'database' }),
+        body: JSON.stringify({ kind }),
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Backup failed.')
@@ -536,6 +554,10 @@ export function ProjectClient({
         <RequestActivityChart activity={requestActivity} />
       ) : null}
 
+      {section === 'backups' && can('backup:read') && (
+        <ProjectPitr projectId={project.id} canSwitch={can('backup:create')} canRestore={can('backup:restore')} canDelete={can('backup:delete')} />
+      )}
+
       {section === 'backups' && (
         <section className="rounded-xl border border-border bg-card">
           <header className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -570,6 +592,16 @@ export function ProjectClient({
                 Back up now
               </button>
             )}
+            {can('backup:create') && (
+              <button
+                onClick={() => void backupNow('storage')}
+                disabled={busy === 'backup'}
+                className="ml-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+                title="An archive of the stored files"
+              >
+                Back up files
+              </button>
+            )}
           </header>
           {!can('backup:read') ? (
             <p className="px-5 py-6 text-sm text-muted-foreground">
@@ -579,7 +611,7 @@ export function ProjectClient({
             <p className="px-5 py-6 text-sm text-muted-foreground">No backups yet.</p>
           ) : (
             <div className="divide-y divide-border">
-              {backups.slice(0, 6).map((b) => (
+              {backups.map((b) => (
                 <div key={b.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm text-foreground">{b.fileName}</div>
@@ -607,6 +639,17 @@ export function ProjectClient({
                     >
                       {busy === b.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
                       Restore
+                    </button>
+                  )}
+                  {can('backup:delete') && (
+                    <button
+                      onClick={() => void removeBackup(b.id, b.fileName)}
+                      disabled={busy === b.id}
+                      className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs hover:border-red-500/50 hover:text-red-400 disabled:opacity-50"
+                      title="Delete this backup"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Delete
                     </button>
                   )}
                 </div>
