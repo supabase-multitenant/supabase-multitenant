@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import fs from 'node:fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import { ensureTenantPostgresPassword } from '@/lib/tenant-db-auth'
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest, ctx: RouteContext) {
  * Stopping a group is a `docker compose stop`, so the containers and their volumes survive and
  * re-enabling is a fast start rather than a rebuild.
  */
-export async function POST(request: NextRequest, ctx: RouteContext) {
+async function handle(request: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params
   const auth = await requireProjectPermission(request, id, 'project:deploy')
   if ('response' in auth) return auth.response
@@ -175,4 +176,11 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
     added,
     ...result,
   })
+}
+
+export async function POST(request: NextRequest, ctx: RouteContext) {
+  const { id } = await ctx.params
+  // By id, so that the same project reached by its slug waits in the same line.
+  const project = await prisma.project.findFirst({ where: { OR: [{ id }, { slug: id }] }, select: { id: true } })
+  return withProjectLock(project?.id ?? id, () => handle(request, ctx))
 }

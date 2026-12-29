@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import { NextRequest, NextResponse } from 'next/server'
 import { recordAudit, requirePanelOwner } from '@/lib/access'
 import { prisma } from '@/lib/db'
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
   const body = await request.json().catch(() => ({}))
 
   try {
-    const result = await upgradeProject(project.slug, { images: body?.images, limits: body?.limits })
+    const result = await withProjectLock(project.id, () => upgradeProject(project.slug, { images: body?.images, limits: body?.limits }))
     await recordAudit({
       action: 'project.upgrade',
       organizationId: project.organizationId,

@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import { promises as fs } from 'fs'
 import * as path from 'path'
 import { exec } from 'child_process'
@@ -446,7 +447,7 @@ export async function createProject(
  * deletes database keys the body left out. Without this distinction a three-key rotation removed
  * the other fifty-nine variables, including the database host (#153 follow-up).
  */
-export async function updateProjectEnvVars(
+async function updateProjectEnvVarsLocked(
   projectId: string,
   envVars: Record<string, string>,
   options: { removeMissing?: boolean } = {}
@@ -512,7 +513,7 @@ export async function updateProjectEnvVars(
  * backfills that env_file entry into the compose for projects created before this
  * feature. Secrets take effect on the next deploy.
  */
-export async function updateFunctionSecrets(projectId: string, secrets: Record<string, string>) {
+async function updateFunctionSecretsLocked(projectId: string, secrets: Record<string, string>) {
   try {
     validateFunctionSecrets(secrets)
 
@@ -555,7 +556,7 @@ export async function updateFunctionSecrets(projectId: string, secrets: Record<s
   }
 }
 
-export async function deployProject(projectId: string) {
+async function deployProjectLocked(projectId: string) {
   try {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -747,7 +748,7 @@ export async function deployProject(projectId: string) {
   }
 }
 
-export async function pauseProject(projectId: string) {
+async function pauseProjectLocked(projectId: string) {
   try {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -775,7 +776,7 @@ export async function pauseProject(projectId: string) {
   }
 }
 
-export async function resumeProject(projectId: string) {
+async function resumeProjectLocked(projectId: string) {
   try {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -815,7 +816,7 @@ export async function resumeProject(projectId: string) {
   }
 }
 
-export async function deleteProject(projectId: string) {
+async function deleteProjectLocked(projectId: string) {
   try {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -916,4 +917,28 @@ export async function deleteProject(projectId: string) {
     console.error('Failed to delete project:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
   }
+}
+
+export function updateProjectEnvVars(...args: Parameters<typeof updateProjectEnvVarsLocked>): ReturnType<typeof updateProjectEnvVarsLocked> {
+  return withProjectLock(args[0], () => updateProjectEnvVarsLocked(...args)) as ReturnType<typeof updateProjectEnvVarsLocked>
+}
+
+export function updateFunctionSecrets(...args: Parameters<typeof updateFunctionSecretsLocked>): ReturnType<typeof updateFunctionSecretsLocked> {
+  return withProjectLock(args[0], () => updateFunctionSecretsLocked(...args)) as ReturnType<typeof updateFunctionSecretsLocked>
+}
+
+export function deployProject(...args: Parameters<typeof deployProjectLocked>): ReturnType<typeof deployProjectLocked> {
+  return withProjectLock(args[0], () => deployProjectLocked(...args)) as ReturnType<typeof deployProjectLocked>
+}
+
+export function pauseProject(...args: Parameters<typeof pauseProjectLocked>): ReturnType<typeof pauseProjectLocked> {
+  return withProjectLock(args[0], () => pauseProjectLocked(...args)) as ReturnType<typeof pauseProjectLocked>
+}
+
+export function resumeProject(...args: Parameters<typeof resumeProjectLocked>): ReturnType<typeof resumeProjectLocked> {
+  return withProjectLock(args[0], () => resumeProjectLocked(...args)) as ReturnType<typeof resumeProjectLocked>
+}
+
+export function deleteProject(...args: Parameters<typeof deleteProjectLocked>): ReturnType<typeof deleteProjectLocked> {
+  return withProjectLock(args[0], () => deleteProjectLocked(...args)) as ReturnType<typeof deleteProjectLocked>
 }

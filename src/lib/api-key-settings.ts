@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import { randomBytes } from 'node:crypto'
 
 import { OPAQUE_ENV, type OpaqueKind, enableKeyLines, newApiKeys, opaqueKey } from '@/lib/api-keys'
@@ -77,7 +78,7 @@ async function apply(projectId: string, entries: Record<string, string>, service
 }
 
 /** Gives a project the new keys. Sessions and legacy keys issued before keep working. */
-export async function enableApiKeys(projectId: string): Promise<ApiKeyState> {
+async function enableApiKeysLocked(projectId: string): Promise<ApiKeyState> {
   const { env } = await load(projectId)
   if (env.JWT_KEYS) throw new ApiKeyError('This project already has signing keys')
   if (!env.JWT_SECRET) throw new ApiKeyError('This project has no JWT secret recorded')
@@ -88,7 +89,7 @@ export async function enableApiKeys(projectId: string): Promise<ApiKeyState> {
 }
 
 /** Creates or replaces one of the two API keys; `remove` revokes it. Signing keys are untouched. */
-export async function setOpaqueKey(projectId: string, kind: OpaqueKind, remove = false): Promise<ApiKeyState> {
+async function setOpaqueKeyLocked(projectId: string, kind: OpaqueKind, remove = false): Promise<ApiKeyState> {
   const { env } = await load(projectId)
   if (!env.JWT_KEYS) throw new ApiKeyError('Turn the new keys on first')
   const next = remove ? `${REVOKED}${randomBytes(24).toString('hex')}` : opaqueKey(kind)
@@ -97,4 +98,12 @@ export async function setOpaqueKey(projectId: string, kind: OpaqueKind, remove =
   if (before) await gatewayTakes(projectId, before, false)
   if (!remove) await gatewayTakes(projectId, next, true)
   return readApiKeys(projectId)
+}
+
+export function enableApiKeys(...args: Parameters<typeof enableApiKeysLocked>): ReturnType<typeof enableApiKeysLocked> {
+  return withProjectLock(args[0], () => enableApiKeysLocked(...args)) as ReturnType<typeof enableApiKeysLocked>
+}
+
+export function setOpaqueKey(...args: Parameters<typeof setOpaqueKeyLocked>): ReturnType<typeof setOpaqueKeyLocked> {
+  return withProjectLock(args[0], () => setOpaqueKeyLocked(...args)) as ReturnType<typeof setOpaqueKeyLocked>
 }

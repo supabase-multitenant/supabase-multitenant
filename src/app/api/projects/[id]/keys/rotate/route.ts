@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import path from 'node:path'
 
 import type { NextRequest } from 'next/server'
@@ -39,7 +40,7 @@ export const KEY_AWARE_SERVICES = ['auth', 'rest', 'storage', 'realtime', 'funct
  * Reachable by a platform token (admin scope), a system administrator's session, or a caller with
  * `project:deploy` on the project.
  */
-export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+async function handle(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
 
   const project = await prisma.project.findFirst({
@@ -113,4 +114,11 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     invalidatesSessions: true,
     note: 'Every access and refresh token signed with the old secret is now invalid. Clients must use the new keys.',
   })
+}
+
+export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params
+  // By id, so that the same project reached by its slug waits in the same line.
+  const project = await prisma.project.findFirst({ where: { OR: [{ id }, { slug: id }] }, select: { id: true } })
+  return withProjectLock(project?.id ?? id, () => handle(request, ctx))
 }

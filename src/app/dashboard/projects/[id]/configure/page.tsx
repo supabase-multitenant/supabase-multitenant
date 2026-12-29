@@ -395,7 +395,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
     }
   }
 
-  const handleSaveConfiguration = async () => {
+  const handleSaveConfiguration = async (): Promise<boolean> => {
     setLoading(true)
     setError('')
     setSuccess('')
@@ -418,6 +418,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
       if (response.ok) {
         saved.current = { ...envVars }
         setSuccess('Configuration saved successfully!')
+        return true
       } else {
         const data = await response.json()
         setError(data.error || 'Failed to save configuration')
@@ -427,11 +428,14 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
     } finally {
       setLoading(false)
     }
+    return false
   }
 
   const handleDeployProject = async () => {
     setDeploying(true)
     setError('')
+    // What is on the form is what gets deployed.
+    if (!(await handleSaveConfiguration())) return setDeploying(false)
 
     try {
       const response = await fetch(`/api/projects/${projectId}/deploy`, {
@@ -1136,7 +1140,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
                 <div className="space-y-4">
                   <div className="flex gap-4">
                     <Button
-                      onClick={handleSaveConfiguration}
+                      onClick={() => void handleSaveConfiguration()}
                       disabled={loading}
                       variant="outline"
                     >
@@ -1159,7 +1163,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
 
                     <Button
                       onClick={handleDeployProject}
-                      disabled={deploying || !success}
+                      disabled={deploying || loading}
                     >
                       {deploying ? (
                         <div className="flex items-center gap-2">

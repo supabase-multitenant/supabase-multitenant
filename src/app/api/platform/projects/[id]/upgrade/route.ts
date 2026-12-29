@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     const project = await prisma.project.findFirst({ where: { OR: [{ slug: id }, { id }] } })
     if (!project) return NextResponse.json({ error: 'No such project' }, { status: 404 })
     const body = await request.json().catch(() => ({}))
-    const result = await upgradeProject(project.slug, { images: body?.images, limits: body?.limits })
+    const result = await withProjectLock(project.id, () => upgradeProject(project.slug, { images: body?.images, limits: body?.limits }))
     await prisma.auditLog
       .create({
         data: {

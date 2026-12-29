@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -96,7 +97,7 @@ export interface SaveResult {
  * Env changes only reach a container when it is recreated, so the Studio service is recreated here
  * — deliberately by itself, via `recreateServices`, so this cannot disturb the data plane.
  */
-export async function saveAiSettings(
+async function saveAiSettingsLocked(
   projectId: string,
   input: { provider?: string; apiKey?: string; baseUrl?: string; model?: string }
 ): Promise<SaveResult> {
@@ -148,7 +149,7 @@ export async function saveAiSettings(
 }
 
 /** Turn the assistant off and restore the panel's default environment for the project. */
-export async function clearAiSettings(projectId: string): Promise<SaveResult> {
+async function clearAiSettingsLocked(projectId: string): Promise<SaveResult> {
   await prisma.panelSettings.deleteMany({ where: { key: { startsWith: `ai:${projectId}:` } } })
 
   const recreated = await applyToStudio(projectId, null)
@@ -210,4 +211,12 @@ async function applyToStudio(
   }
 
   return recreateServices(dockerDir, ['studio'])
+}
+
+export function saveAiSettings(...args: Parameters<typeof saveAiSettingsLocked>): ReturnType<typeof saveAiSettingsLocked> {
+  return withProjectLock(args[0], () => saveAiSettingsLocked(...args)) as ReturnType<typeof saveAiSettingsLocked>
+}
+
+export function clearAiSettings(...args: Parameters<typeof clearAiSettingsLocked>): ReturnType<typeof clearAiSettingsLocked> {
+  return withProjectLock(args[0], () => clearAiSettingsLocked(...args)) as ReturnType<typeof clearAiSettingsLocked>
 }

@@ -1,3 +1,4 @@
+import { withProjectLock } from '@/lib/project-lock'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -17,7 +18,7 @@ export class SettingsRolledBack extends Error {}
  * again, so a wrong value cannot leave a project down. The panel's record is written only after the
  * services accepted the values. A `null` value removes the setting.
  */
-export async function applySettings(
+async function applySettingsLocked(
   projectId: string,
   slug: string,
   entries: Record<string, string | null>,
@@ -58,4 +59,8 @@ export async function applySettings(
     }
   }
   return recreated
+}
+
+export function applySettings(...args: Parameters<typeof applySettingsLocked>): ReturnType<typeof applySettingsLocked> {
+  return withProjectLock(args[0], () => applySettingsLocked(...args)) as ReturnType<typeof applySettingsLocked>
 }

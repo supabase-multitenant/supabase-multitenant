@@ -40,7 +40,9 @@ through APIs and containers; the browser walk is a separate step.
 | REST API | Works | read through the gateway |
 | `anon` / `service_role` keys, rotation | Partly | keys work; rotation route exists, not run today |
 | `sb_publishable_…` / `sb_secret_…` keys (Cloud deprecates the old ones early 2027) | Works | new projects start with them; existing ones turn them on in Configure; replace, remove, create. One of each per project (Cloud allows several). Proven in the test VM 2026-12-29; no live project switched yet |
-| JWT signing keys (asymmetric, JWKS) | Partly | ES256, published at the JWKS URL; sessions from before stay valid. No standby key or rotation without sign-out, as Cloud has |
+| JWT signing keys (asymmetric, JWKS) | Partly | ES256, published at the JWKS URL; sessions from before stay valid. Turn on for an existing live project: proven in the VM only |
+| Rotate the signing key without signing everyone out (standby, rotate, revoke) | Missing | real apps use it on Cloud; with step 8 |
+| Several secret keys per project | Missing | one of each kind today; with step 8 |
 | GraphQL | Partly | endpoint answers; `pg_graphql` must be enabled per project; no query run after enabling |
 
 ## Database
@@ -121,7 +123,7 @@ through APIs and containers; the browser walk is a separate step.
 5. Panel pages: point-in-time restore, compute size per project, usage against caps, log search gaps.
 6. Database settings; webhooks, queues and GraphQL proven or fixed.
 7. Storage S3 keys, resumable upload completed.
-8. Passkeys, OAuth server, SAML, third-party auth.
+8. Passkeys, OAuth server, SAML, third-party auth, signing key rotation without sign-out, several secret keys.
 9. CLI and MCP: the part of the Management API they need.
 10. Branching.
 
