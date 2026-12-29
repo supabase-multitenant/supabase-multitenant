@@ -40,6 +40,8 @@ services:
       APP_NAME: ${APP_NAME:-Supabase Multitenant}
       APP_URL: http://localhost:3000
       DATA_PATH: /data
+      # Domain new projects are created under; empty means the parent of the panel's own host.
+      SMBT_PROJECT_DOMAIN: ${SMBT_PROJECT_DOMAIN:-}
       # The encrypted platform backup. Repository: any restic repository (local path, sftp:, s3:,
       # b2:), default /data/backup-vault. Key: generated on first use when empty.
       BACKUP_VAULT_REPOSITORY: ${BACKUP_VAULT_REPOSITORY:-}
@@ -70,6 +72,14 @@ services:
       - traefik.http.routers.smt-panel-https.rule=Host(`fmhych0pt0irtksig4kciewg.213.47.80.26.sslip.io`)
       - traefik.http.routers.smt-panel-https.tls.certresolver=letsencrypt
       - traefik.http.routers.smt-panel-https.service=smt-panel
+      - traefik.http.routers.smt-panel-db-http.entryPoints=http
+      - traefik.http.routers.smt-panel-db-http.rule=Host(`db.webboxes.ai`)
+      - traefik.http.routers.smt-panel-db-http.service=smt-panel
+      - traefik.http.routers.smt-panel-db-http.middlewares=redirect-to-https
+      - traefik.http.routers.smt-panel-db-https.entryPoints=https
+      - traefik.http.routers.smt-panel-db-https.rule=Host(`db.webboxes.ai`)
+      - traefik.http.routers.smt-panel-db-https.tls.certresolver=letsencrypt
+      - traefik.http.routers.smt-panel-db-https.service=smt-panel
       - traefik.http.services.smt-panel.loadbalancer.server.port=3000
 
 volumes:
