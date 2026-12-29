@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { AiAssistantSettings } from '@/components/ai-assistant-settings'
 import { AuthProvidersSettings } from '@/components/auth-providers-settings'
 import { ApiKeysSettings } from '@/components/api-keys-settings'
+import { SchedulerSettings } from '@/components/scheduler-settings'
 import { AuthUrlsSettings } from '@/components/auth-urls-settings'
 import { CustomProvidersSettings } from '@/components/custom-providers-settings'
 
@@ -988,6 +989,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
             {/* AI Assistant Section */}
             {projectId && <AiAssistantSettings projectId={projectId} />}
             {projectId && <ApiKeysSettings projectId={projectId} />}
+            {projectId && <SchedulerSettings projectId={projectId} />}
             {projectId && <AuthUrlsSettings projectId={projectId} />}
             {projectId && <AuthProvidersSettings projectId={projectId} />}
             {projectId && <CustomProvidersSettings projectId={projectId} />}

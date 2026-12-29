@@ -46,6 +46,7 @@ import {
 import { serializeEnvFile, validateFunctionSecrets } from './function-secrets'
 import { generateJwtSecret, mintProjectKeys } from './supabase-jwt'
 import { enableKeyLines, newApiKeys } from './api-keys'
+import { withCronDatabase } from './cron-database'
 
 const execAsync = promisify(exec)
 
@@ -285,6 +286,11 @@ export async function createProject(
       optional: requestedOptional,
     })
     dockerComposeContent = withResourceLimits(slimmed.compose)
+    try {
+      dockerComposeContent = withCronDatabase(dockerComposeContent)
+    } catch (error) {
+      console.warn(`Project ${slug} starts without scheduled jobs:`, error)
+    }
     // Born with both kinds of key, as on Cloud. A core too old for them still makes a project.
     let bornWithNewKeys = true
     try {
