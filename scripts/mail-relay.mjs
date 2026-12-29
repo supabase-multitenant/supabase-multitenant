@@ -113,7 +113,9 @@ export function startRelay({ config, send, port = 2525, now = Date.now }) {
           const address = /<([^<>\s,]+@[^<>\s,]+)>/.exec(rest)?.[1]?.toLowerCase()
           if (!address) return say('501 no address')
           const allowed = config().projects?.[slug]?.recipients
-          if (allowed !== '*' && !allowed?.includes(address)) return say('550 this address is not a member of the organization')
+          // As the auth service matches its own list: name+tag@ is name@.
+          const member = address.replace(/\+[^@]*@/, '@')
+          if (allowed !== '*' && !allowed?.includes(address) && !allowed?.includes(member)) return say('550 this address is not a member of the organization')
           if (recipients.length >= MAX_RECIPIENTS) return say('452 too many recipients')
           recipients.push(address)
           return say('250 ok')

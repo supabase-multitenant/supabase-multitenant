@@ -33,6 +33,10 @@ describe('the mail relay', () => {
     expect(replies.filter((code) => code === '451')).toHaveLength(1)
   })
 
+  it('takes a tagged address of a member, as the auth service does', async () => {
+    expect(await dialogue(projects, [...signIn, ...mail('member+t@o.test'), 'QUIT'])).not.toContain('550')
+  })
+
   it('refuses a stranger, a wrong password and mail without signing in', async () => {
     expect(await dialogue(projects, [...signIn, 'MAIL FROM:<a@b.test>', 'RCPT TO:<stranger@else.test>', 'QUIT'])).toContain('550')
     server?.close()
