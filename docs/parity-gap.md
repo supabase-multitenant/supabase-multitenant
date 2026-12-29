@@ -16,7 +16,7 @@ through APIs and containers; the browser walk is a separate step.
 | Email + password, admin create user | Works | sign-in 200 |
 | Magic link, email OTP | Works | link generated and its code verified (no mail sent) |
 | SMTP per project | Partly | settings page fields reach the service; new projects get the platform's; no mail sent today |
-| Email templates and subjects | Missing | not passed to the auth service |
+| Email templates and subjects | Works | the six sign-in mails, in Configure and by API; delivery seen in the test VM 2026-12-29. Security notification mails (password changed and the like): not offered |
 | Social providers in the panel | Works | every provider the auth service knows, with callback URL and copy button; walked in a browser 2026-12-29. No real provider round trip (needs the app owner's own provider apps) |
 | Sign in with Claude | Works | a custom OIDC preset, as Cloud's own guide does it; reaches Anthropic's sign-in page. No round trip without the owner's Claude OAuth app |
 | Custom OAuth / OIDC providers | Works | add, edit, turn off and on, remove; Claude preset; sign-in proven against a throwaway OIDC server, same user after an edit |
