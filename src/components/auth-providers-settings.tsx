@@ -15,6 +15,8 @@ interface Provider {
   clientId: string
   hasSecret: boolean
   callbackUrl: string
+  urlField: { label: string; required: boolean } | null
+  url: string
 }
 
 /**
@@ -29,6 +31,7 @@ export function AuthProvidersSettings({ projectId }: { projectId: string }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [clientId, setClientId] = useState('')
   const [secret, setSecret] = useState('')
+  const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
@@ -62,6 +65,7 @@ export function AuthProvidersSettings({ projectId }: { projectId: string }) {
     setOpenId(provider.id === openId ? null : provider.id)
     setClientId(provider.clientId)
     setSecret('')
+    setUrl(provider.url)
     setError('')
     setSaved('')
   }
@@ -74,7 +78,7 @@ export function AuthProvidersSettings({ projectId }: { projectId: string }) {
       const response = await fetch(`/api/projects/${projectId}/auth/providers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: provider.id, enabled, clientId, secret }),
+        body: JSON.stringify({ provider: provider.id, enabled, clientId, secret, url: provider.urlField ? url : undefined }),
       })
       const data = await response.json()
       if (!response.ok) {
@@ -163,6 +167,15 @@ export function AuthProvidersSettings({ projectId }: { projectId: string }) {
                     autoComplete="off"
                   />
                 </div>
+                {provider.urlField && (
+                  <div>
+                    <Label htmlFor={`${provider.id}_url`}>
+                      {provider.urlField.label}
+                      {provider.urlField.required ? '' : ' (optional)'}
+                    </Label>
+                    <Input id={`${provider.id}_url`} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" autoComplete="off" />
+                  </div>
+                )}
                 <div className="flex gap-3">
                   <Button onClick={() => submit(provider, true)} disabled={busy}>
                     {busy ? 'Saving…' : provider.enabled ? 'Save changes' : 'Turn on'}

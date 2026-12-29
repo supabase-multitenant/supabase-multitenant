@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+
+import { AUTH_PROVIDERS, ensureAuthProviderEnv, providerEnvEntries, validateProviderInput } from '../src/lib/auth-providers'
+import { authUrlEntries, authUrls, validateAuthUrls } from '../src/lib/auth-urls'
+import { customProviderBody, providerFields } from '../src/lib/custom-providers'
+
+const none = { hasSecret: false, hasClientId: false }
+
+describe('providers with their own address', () => {
+  it('requires the realm for Keycloak', () => {
+    const input = { provider: 'keycloak', enabled: true, clientId: 'a', secret: 'b' }
+    expect(validateProviderInput(input, none)).toMatch(/Realm URL/)
+    expect(validateProviderInput({ ...input, url: 'https://id.example.com/realms/x' }, none)).toBeNull()
+    expect(validateProviderInput({ ...input, url: 'https://a\nB=1' }, none)).toMatch(/https/)
+  })
+
+  it('removes an emptied address and never writes one for a provider without it', () => {
+    const base = { enabled: true, url: '' }
+    expect(providerEnvEntries({ ...base, provider: 'gitlab' }, 'https://a.com').GOTRUE_EXTERNAL_GITLAB_URL).toBeNull()
+    expect('GOTRUE_EXTERNAL_GOOGLE_URL' in providerEnvEntries({ ...base, provider: 'google' }, 'https://a.com')).toBe(false)
+  })
+
+  it('passes every provider to the auth service, and the custom callback base', () => {
+    const out = ensureAuthProviderEnv('services:\n  auth:\n    environment:\n      A: 1\n')
+    for (const p of AUTH_PROVIDERS) expect(out).toContain(`GOTRUE_EXTERNAL_${p.id.toUpperCase()}_SECRET:`)
+    expect(out).toContain('GOTRUE_EXTERNAL_KEYCLOAK_URL:')
+    expect(out).toContain('GOTRUE_CUSTOM_OAUTH_EXTERNAL_URL: ${API_EXTERNAL_URL}/auth/v1')
+    expect(ensureAuthProviderEnv(out)).toBe(out)
+  })
+})
+
+describe('redirect URLs', () => {
+  it('takes web addresses, wildcards and app schemes', () => {
+    const urls = { siteUrl: 'https://a.com', redirectUrls: ['https://a.com/**', 'myapp://cb', 'http://localhost:3000/*'] }
+    expect(validateAuthUrls(urls)).toBeNull()
+    expect(authUrls(authUrlEntries(urls))).toEqual(urls)
+  })
+
+  it('refuses what would break the list or run code', () => {
+    for (const bad of ['a,b', 'javascript://x', 'https://a.com/[', 'https://a.com/{', 'no-scheme', 'https://a b']) {
+      expect(validateAuthUrls({ siteUrl: 'https://a.com', redirectUrls: [bad] })).toMatch(/redirect/i)
+    }
+    expect(validateAuthUrls({ siteUrl: 'myapp://x', redirectUrls: [] })).toMatch(/site URL/i)
+  })
+})
+
+describe('custom providers', () => {
+  const oidc = { type: 'oidc' as const, identifier: 'acme', name: 'Acme', clientId: 'id', clientSecret: 's', issuer: 'https://id.acme.test' }
+
+  it('prefixes the identifier and asks for the basic scopes', () => {
+    expect(customProviderBody(oidc)).toMatchObject({ identifier: 'custom:acme', scopes: ['openid', 'email', 'profile'] })
+  })
+
+  it('insists on https', () => {
+    expect(customProviderBody({ ...oidc, issuer: 'http://id.acme.test' })).toMatch(/https/)
+  })
+
+  it('never hands a secret back', () => {
+    expect(providerFields({ identifier: 'custom:acme', client_secret: 's', client_secret_encrypted: 'x' })).toEqual({
+      identifier: 'custom:acme',
+    })
+  })
+})

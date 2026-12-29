@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AiAssistantSettings } from '@/components/ai-assistant-settings'
 import { AuthProvidersSettings } from '@/components/auth-providers-settings'
+import { AuthUrlsSettings } from '@/components/auth-urls-settings'
+import { CustomProvidersSettings } from '@/components/custom-providers-settings'
 
 interface ConfigureProjectPageProps {
   params: Promise<{
@@ -996,7 +998,9 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
 
             {/* AI Assistant Section */}
             {projectId && <AiAssistantSettings projectId={projectId} />}
+            {projectId && <AuthUrlsSettings projectId={projectId} />}
             {projectId && <AuthProvidersSettings projectId={projectId} />}
+            {projectId && <CustomProvidersSettings projectId={projectId} />}
 
             {/* Advanced Settings Section */}
             <Card>

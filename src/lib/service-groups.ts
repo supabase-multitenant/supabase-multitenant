@@ -136,11 +136,12 @@ export async function stopServices(
 export async function recreateServices(
   projectDir: string,
   services: string[],
-  timeoutMs = 120000
+  timeoutMs = 120000,
+  extraArgs: string[] = []
 ): Promise<string[]> {
   const present = await composeServicesPresent(projectDir, timeoutMs)
   const target = services.filter((s) => present.has(s))
-  if (target.length > 0) await compose(projectDir, ['up', '-d', '--no-deps', ...target], timeoutMs)
+  if (target.length > 0) await compose(projectDir, ['up', '-d', '--no-deps', ...extraArgs, ...target], timeoutMs)
   return target
 }
 

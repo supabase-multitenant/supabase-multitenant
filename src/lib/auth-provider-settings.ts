@@ -1,19 +1,14 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
-
 import {
   type ProviderInput,
   type ProviderView,
-  ensureAuthProviderEnv,
   providerEnvEntries,
   providerKeys,
   providerViews,
   validateProviderInput,
 } from '@/lib/auth-providers'
+import { AuthSettingsError, applyAuthSettings } from '@/lib/auth-apply'
+import { type AuthUrls, authUrlEntries, authUrls, validateAuthUrls } from '@/lib/auth-urls'
 import { prisma } from '@/lib/db'
-import { mergeEnvFile } from '@/lib/env-file'
-import { getProjectsBasePath } from '@/lib/paths'
-import { recreateServices } from '@/lib/service-groups'
 
 /**
  * A project's social sign-in providers: read from, and applied to, the project's own environment.
@@ -49,6 +44,7 @@ export async function saveProvider(projectId: string, input: ProviderInput): Pro
   const invalid = validateProviderInput(input, {
     hasSecret: Boolean(found.env[keys.secret]),
     hasClientId: Boolean(found.env[keys.clientId]),
+    hasUrl: Boolean(found.env[keys.url]),
   })
   if (invalid) return { ok: false, error: invalid, status: 400 }
 
@@ -59,35 +55,39 @@ export async function saveProvider(projectId: string, input: ProviderInput): Pro
 
   const entries = providerEnvEntries(input, apiUrl)
 
-  // The database is the panel's record; the file is what Docker reads. Both, so they cannot drift.
-  for (const [key, value] of Object.entries(entries)) {
-    if (value === null) continue
-    await prisma.projectEnvVar.upsert({
-      where: { projectId_key: { projectId, key } },
-      update: { value },
-      create: { projectId, key, value },
-    })
-  }
-
-  const dockerDir = path.join(getProjectsBasePath(), found.slug, 'docker')
-  await mergeEnvFile(path.join(dockerDir, '.env'), entries)
-
-  // A project made before this feature has an auth service that would drop these variables.
-  const composePath = path.join(dockerDir, 'docker-compose.yml')
+  let recreated: string[]
   try {
-    const compose = await fs.readFile(composePath, 'utf8')
-    const ensured = ensureAuthProviderEnv(compose)
-    if (ensured !== compose) await fs.writeFile(composePath, ensured)
-  } catch {
-    // No compose on disk: the recreate below finds no auth service and reports that.
+    recreated = await applyAuthSettings(projectId, found.slug, entries)
+  } catch (error) {
+    if (error instanceof AuthSettingsError) return { ok: false, error: error.message, status: 422 }
+    throw error
   }
 
-  // Only the auth container is recreated; the database and the API stay up.
-  const recreated = await recreateServices(dockerDir, ['auth'])
-
-  const providers = providerViews(
-    { ...found.env, ...Object.fromEntries(Object.entries(entries).filter(([, v]) => v !== null) as [string, string][]) },
-    apiUrl
-  )
+  const providers = providerViews({ ...(await projectEnv(projectId))!.env }, apiUrl)
   return { ok: true, providers, recreated }
+}
+
+/** Where the auth service may send people back to after sign-in. */
+export async function readAuthUrls(projectId: string): Promise<AuthUrls | null> {
+  const found = await projectEnv(projectId)
+  if (!found) return null
+  return authUrls(found.env)
+}
+
+export async function saveAuthUrls(
+  projectId: string,
+  input: AuthUrls
+): Promise<{ ok: true; urls: AuthUrls } | { ok: false; error: string; status: number }> {
+  const found = await projectEnv(projectId)
+  if (!found) return { ok: false, error: 'No such project', status: 404 }
+  const invalid = validateAuthUrls(input)
+  if (invalid) return { ok: false, error: invalid, status: 400 }
+  const entries = authUrlEntries(input)
+  try {
+    await applyAuthSettings(projectId, found.slug, entries)
+  } catch (error) {
+    if (error instanceof AuthSettingsError) return { ok: false, error: error.message, status: 422 }
+    throw error
+  }
+  return { ok: true, urls: authUrls({ ...found.env, ...entries }) }
 }

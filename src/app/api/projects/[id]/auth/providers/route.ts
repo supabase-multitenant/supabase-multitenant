@@ -41,6 +41,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       enabled?: boolean
       clientId?: string
       secret?: string
+      url?: string
     } | null
     if (!body || typeof body.provider !== 'string' || typeof body.enabled !== 'boolean') {
       return NextResponse.json({ error: 'Send {"provider": "...", "enabled": true|false}' }, { status: 400 })
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       enabled: body.enabled,
       clientId: typeof body.clientId === 'string' ? body.clientId : undefined,
       secret: typeof body.secret === 'string' && body.secret ? body.secret : undefined,
+      url: typeof body.url === 'string' ? body.url : undefined,
     })
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
 
