@@ -15,7 +15,7 @@ const fail = (error: unknown) => {
 
 export async function GET(request: NextRequest, { params }: RouteContext) {
   const { id } = await params
-  const auth = await requireProjectPermission(request, id, 'project:read')
+  const auth = await requireProjectPermission(request, id, 'env:read')
   if (auth.response) return auth.response
   return readMailTemplates(id).then((found) => NextResponse.json(found), fail)
 }
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 /** PUT `{kind, subject, body}`; an empty subject or body puts the default back. */
 export async function PUT(request: NextRequest, { params }: RouteContext) {
   const { id } = await params
-  const auth = await requireProjectPermission(request, id, 'project:update')
+  const auth = await requireProjectPermission(request, id, 'env:write')
   if (auth.response) return auth.response
   try {
     const input = (await request.json().catch(() => null)) ?? {}

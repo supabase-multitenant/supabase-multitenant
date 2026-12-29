@@ -15,7 +15,7 @@ const fail = (error: unknown) => {
 
 export async function GET(request: NextRequest, { params }: RouteContext) {
   const { id } = await params
-  const auth = await requireProjectPermission(request, id, 'project:read')
+  const auth = await requireProjectPermission(request, id, 'env:read')
   if (auth.response) return auth.response
   return readAuthOptions(id).then((found) => NextResponse.json(found), fail)
 }
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 /** PUT `{values: {NAME: value}}` with the changed settings only. */
 export async function PUT(request: NextRequest, { params }: RouteContext) {
   const { id } = await params
-  const auth = await requireProjectPermission(request, id, 'project:update')
+  const auth = await requireProjectPermission(request, id, 'env:write')
   if (auth.response) return auth.response
   try {
     const values = (await request.json().catch(() => null))?.values
