@@ -57,6 +57,11 @@ describe('new API keys', () => {
     }
     expect(on).toContain('# For Podman, use: API_JWT_JWKS')
     expect(enableKeyLines(on)).toBe(on)
-    expect(() => enableKeyLines('services:\n')).toThrow()
+    expect(() => enableKeyLines('services:\n  storage:\n    environment:\n      A: 1\n')).toThrow(/JWT_JWKS/)
+  })
+
+  it('asks only for the lines of services the project has', () => {
+    const coreOnly = COMPOSE.slice(0, COMPOSE.indexOf('  realtime:'))
+    expect(enableKeyLines(coreOnly)).toMatch(/^      GOTRUE_JWT_KEYS:/m)
   })
 })

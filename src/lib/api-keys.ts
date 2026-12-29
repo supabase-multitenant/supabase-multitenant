@@ -45,16 +45,27 @@ export function newApiKeys(jwtSecret: string): Record<string, string> {
   return { ...signingKeys(jwtSecret), SUPABASE_PUBLISHABLE_KEY: opaqueKey('publishable'), SUPABASE_SECRET_KEY: opaqueKey('secret') }
 }
 
-/** The lines upstream ships commented out, per service. */
-const KEY_LINES = ['GOTRUE_JWT_KEYS', 'API_JWT_JWKS', 'JWT_JWKS', 'SUPABASE_JWKS']
+/** The lines upstream ships commented out, and the service each belongs to. */
+const KEY_LINES: Array<[service: string, name: string]> = [
+  ['auth', 'GOTRUE_JWT_KEYS'],
+  ['realtime', 'API_JWT_JWKS'],
+  ['storage', 'JWT_JWKS'],
+  ['functions', 'SUPABASE_JWKS'],
+]
 
-/** Turns the key lines of a project's compose file on. Throws if the file has none to turn on. */
+/**
+ * Turns on the key lines of the services a compose file has; a project runs only some of them.
+ * Throws if a service is there and cannot be given its keys.
+ */
 export function enableKeyLines(compose: string): string {
   let out = compose
-  for (const name of KEY_LINES) {
+  for (const [service, name] of KEY_LINES) {
     out = out.replace(new RegExp(`^([ \\t]*)#[ \\t]*(${name}:)`, 'm'), '$1$2')
-    if (!new RegExp(`^[ \\t]*${name}:`, 'm').test(out)) throw new Error(`The compose file has no ${name} line`)
+    const present = new RegExp(`^  ${service}:[ \\t]*$`, 'm').test(out)
+    if (present && !new RegExp(`^[ \\t]*${name}:`, 'm').test(out)) throw new Error(`The compose file has no ${name} line`)
   }
-  if (!/PGRST_JWT_SECRET:.*JWT_JWKS/.test(out)) throw new Error('The compose file does not give PostgREST the key set')
+  if (/^  rest:[ \t]*$/m.test(out) && !/PGRST_JWT_SECRET:.*JWT_JWKS/.test(out)) {
+    throw new Error('The compose file does not give PostgREST the key set')
+  }
   return out
 }

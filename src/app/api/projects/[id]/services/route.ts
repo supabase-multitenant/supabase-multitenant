@@ -1,6 +1,8 @@
+import fs from 'node:fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import { ensureTenantPostgresPassword } from '@/lib/tenant-db-auth'
 import path from 'node:path'
+import { enableKeyLines } from '@/lib/api-keys'
 import { prisma } from '@/lib/db'
 import { recordAudit, requireProjectPermission } from '@/lib/access'
 import { getProjectsBasePath } from '@/lib/paths'
@@ -104,6 +106,11 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
       groups,
     })
     if (added.includes('storage')) await backfillStorageEnv([project.slug])
+    // A block added now comes from the core with its key lines off.
+    if (added.length > 0 && envRows.some((e) => e.key === 'JWT_KEYS' && e.value)) {
+      const file = path.join(projectDir, 'docker-compose.yml')
+      await fs.writeFile(file, enableKeyLines(await fs.readFile(file, 'utf8')))
+    }
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to add services to the compose' },
