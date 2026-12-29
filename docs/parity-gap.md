@@ -1,56 +1,133 @@
-# Parity with Supabase Cloud — the gap inventory
+# Parity with Supabase Cloud — feature list
 
-Cloud is the reference product: one control plane, many projects, and a dashboard for every part of
-the lifecycle. This file is the honest difference between that and what this deployment does today,
-one row per gap, each pointing at the issue that closes it.
+Cloud features as documented at <https://supabase.com/docs> on 2026-12-29, against this deployment.
 
-Prepared 2026-10-09. Board: <https://github.com/orgs/supabase-multitenant/projects/1>.
+**Works** = run against the deployed panel on 2026-12-29 on a throwaway project unless a date or spec says
+otherwise. **Partly** = some of it works. **Missing** = not there. **Not checked** = believed present,
+not run, so it does not count yet.
 
-## Already at parity (verified, not assumed)
+A gap is closed only when the panel does it and the result is observable from a browser. Today's run was
+through APIs and containers; the browser walk is a separate step.
 
-| Capability | Evidence |
-|---|---|
-| Organizations, projects, members | orgs/projects/members in the control plane, RBAC enforced per permission |
-| One isolated database per project | own Postgres container per project, `supabase_multitenant` inside it |
-| Per-project API + keys | `ANON_KEY` / `SERVICE_ROLE_KEY` minted from that project's `JWT_SECRET` |
-| Studio per project | served on its own host, one session across the platform's hosts |
-| Pause / resume (hibernation) | `stop` then `start`, containers and volumes kept |
-| System administrator view | `/admin` for the panel owner and system admin only |
-| On-demand services | core `db+rest+auth` always; realtime/storage/functions/dashboard in groups |
-| Shared gateway | one envoy serving every tenant, one listener port per tenant |
-| Projects born slim and routed | slot + host env, slim compose, router file, gateway join — all at creation, see [project-birth.md](project-birth.md) |
-| Gateway repair | `POST /api/gateway/sync` re-derives every router, network join and envoy cluster |
+## Auth
 
-## Gaps, in the order they will be closed
-
-| Priority | Gap | Issue |
+| Feature | State | What was run or seen |
 |---|---|---|
-| P0 | new projects are born broken — DSNs missing and the panel env overrides each project .env | [#145](https://github.com/supabase-multitenant/supabase-multitenant/issues/145) *(fixed, closed)* |
-| P0 | OAuth providers — per-project provider configuration in the panel | [#146](https://github.com/supabase-multitenant/supabase-multitenant/issues/146) |
-| P1 | auth email per project — SMTP, sender, templates | [#147](https://github.com/supabase-multitenant/supabase-multitenant/issues/147) |
-| P1 | service opt-in per project — realtime, storage, functions — with live status | [#148](https://github.com/supabase-multitenant/supabase-multitenant/issues/148) |
-| P1 | edge functions managed from the panel — deploy, list, secrets, logs | [#149](https://github.com/supabase-multitenant/supabase-multitenant/issues/149) |
-| P1 | backups — scheduled, downloadable, restorable | [#150](https://github.com/supabase-multitenant/supabase-multitenant/issues/150) |
-| P1 | logs — per-service, queryable from the panel | [#151](https://github.com/supabase-multitenant/supabase-multitenant/issues/151) |
-| P1 | custom domains + TLS, end to end | [#152](https://github.com/supabase-multitenant/supabase-multitenant/issues/152) |
-| P2 | API key rotation with gateway refresh | [#153](https://github.com/supabase-multitenant/supabase-multitenant/issues/153) |
-| P2 | usage and health per project — db size, connections, requests, MAU | [#154](https://github.com/supabase-multitenant/supabase-multitenant/issues/154) |
-| P2 | panel mail transport — invites and password resets by email | [#155](https://github.com/supabase-multitenant/supabase-multitenant/issues/155) |
-| P2 | storage parity — buckets, policies and a panel entry point | [#156](https://github.com/supabase-multitenant/supabase-multitenant/issues/156) |
-| P3 | database settings — Postgres config, extensions, network restrictions | [#157](https://github.com/supabase-multitenant/supabase-multitenant/issues/157) |
-| P3 | branching and read replicas | [#158](https://github.com/supabase-multitenant/supabase-multitenant/issues/158) |
-| P3 | audit log surface for the panel | [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159) |
+| Email + password, admin create user | Works | sign-in 200 |
+| Magic link, email OTP | Works | link generated and its code verified (no mail sent) |
+| SMTP per project | Partly | settings page fields reach the service; new projects get the platform's; no mail sent today |
+| Email templates and subjects | Missing | not passed to the auth service |
+| Social providers in the panel | Partly | Google, GitHub, GitLab, Discord, Bitbucket, Apple, Facebook. The service also knows Azure, Figma, Fly, Kakao, Keycloak, LinkedIn, Notion, Slack, Snapchat, Spotify, Twitch, Twitter/X, WorkOS, Zoom: not settable. No real provider round trip |
+| Sign in with Claude | Missing | not in this auth version's provider list; upstream is newer |
+| Custom OAuth / OIDC providers | Partly | the service's admin API answers; no panel page; sign-in not proven |
+| Redirect URL allow list | Missing | not on the settings page (site URL is) |
+| Anonymous sign-in | Missing | `anonymous_provider_disabled`, no switch |
+| Phone sign-in, SMS providers | Missing | no provider settings |
+| MFA: TOTP | Works | factor enrolled |
+| MFA: phone | Missing | `mfa_phone_enroll_not_enabled` |
+| Passkeys (experimental on Cloud) | Missing | `passkey_disabled`; upstream has a self-hosted setup |
+| SAML SSO | Missing | `saml_enabled: false`; upstream has a self-hosted setup |
+| Supabase as an OAuth 2.1 server | Missing | `feature_disabled`; upstream has a self-hosted setup |
+| Web3 sign-in | Missing | `web3_provider_disabled` |
+| Third-party auth (Clerk, Firebase, Auth0, Cognito, WorkOS) | Missing | no settings; empty key set |
+| Auth hooks | Missing | no settings |
+| Rate limits, session lifetimes, password rules, CAPTCHA | Missing | no settings (token lifetime is settable) |
 
-## Deliberately out of scope
+## API keys and data API
 
-- **Billing, plans, quotas** — this is OSS and self-hosted; the inherited pricing surfaces were
-  removed rather than re-implemented.
-- **Multi-region duplication** — a single host is the deployment.
-- **Managed SMTP / one-click OAuth app creation** — provider apps must be registered in each
-  provider's console by the account owner; the panel can only store and apply the credentials.
+| Feature | State | What was run or seen |
+|---|---|---|
+| REST API | Works | read through the gateway |
+| `anon` / `service_role` keys, rotation | Partly | keys work; rotation route exists, not run today |
+| `sb_publishable_…` / `sb_secret_…` keys (Cloud deprecates the old ones early 2027) | Missing | projects are born with these empty; 401 |
+| JWT signing keys (asymmetric, JWKS) | Missing | key set is empty |
+| GraphQL | Partly | endpoint answers; `pg_graphql` must be enabled per project; no query run after enabling |
 
-## The rule these gaps share
+## Database
 
-A gap is only closed when the panel does it *and* the result is observable from a browser: a URL
-to open, a thing to click, and an outcome that is true on the wire. Anything that needs shell
-access is still a gap.
+| Feature | State | What was run or seen |
+|---|---|---|
+| Table editor, SQL editor, roles, row rules (Studio) | Not checked | Studio is served per project; browser walk pending |
+| Advisors (security, performance) | Not checked | Studio |
+| Extensions | Works | 24 of Cloud's common ones install; `plv8`, `timescaledb` are not in the Postgres 17 image |
+| Cron (`pg_cron`) | **Missing** | "can only create extension in database postgres"; our project database has another name |
+| Queues (`pgmq`) | Partly | create and send work in SQL; exposing them over the API not run |
+| Database webhooks | Not checked | schema and `pg_net` present; no delivery run |
+| Vault | Works | secret created as `postgres` |
+| Migrations with the official CLI | Works | `supabase db push` and `migration list --db-url`, CLI 3.8.0, from this host |
+| Pooler, session and transaction mode | Partly | TLS, on this host only (owner's limit); named prepared statements fail in transaction mode (spec 014) |
+| Direct connection from outside | Missing | no public port (owner's decision), [#164](https://github.com/supabase-multitenant/supabase-multitenant/issues/164) |
+| Postgres settings, network restrictions, SSL enforcement | Missing | [#157](https://github.com/supabase-multitenant/supabase-multitenant/issues/157) |
+
+## Storage
+
+| Feature | State | What was run or seen |
+|---|---|---|
+| Buckets, upload, public and signed URLs, row rules | Works | upload and signed URL 200; rules proven in spec 014 |
+| Image transformations | Works | resized PNG returned |
+| Resumable upload (TUS) | Partly | upload created (201); not completed |
+| S3 protocol | Missing | no S3 access keys configured |
+| Object versioning, lifecycle rules | Not checked | |
+| Vector and analytics buckets (alpha on Cloud) | Missing | |
+| CDN | Not possible | one server, no edge network; a third-party CDN in front would be an outside account |
+
+## Realtime
+
+| Feature | State | What was run or seen |
+|---|---|---|
+| Database changes, broadcast, presence | Works | all three received by supabase-js |
+| Private channels (authorization), limits settings | Not checked | |
+
+## Edge Functions
+
+| Feature | State | What was run or seen |
+|---|---|---|
+| Invoke | **Partly** | the default function of a new project answers 401: it wants the new keys, which are empty |
+| Deploy and edit in the panel, secrets | Not checked | page exists |
+| Logs | Works | panel logs, per service (issue #151) |
+| Deploy with the official CLI | Missing | needs the Management API |
+| Schedules | Missing | needs `pg_cron` |
+| Regional invocation | Not possible | one region |
+
+## Platform
+
+| Feature | State | What was run or seen |
+|---|---|---|
+| Organizations, members, roles, custom roles | Works | in the panel; role matrix in tests |
+| Access tokens | Works | platform API used for this run |
+| Backups: daily, now, download, restore, import | Works | issue #127 acceptance run |
+| Point-in-time recovery | Partly | proven from the command line (spec 014); nothing to click |
+| Copy of backups outside the host | Postponed | owner, 2026-12-29 |
+| Pause and resume | Partly | works; a paused host does not say it is paused, [#126](https://github.com/supabase-multitenant/supabase-multitenant/issues/126) |
+| Logs explorer | Partly | panel page with service, severity, search; no Studio explorer, no log drains |
+| Usage and reports | Partly | panel usage page; no history graphs, no metrics endpoint |
+| Compute size per project | Missing | fixed caps at creation; upgrade route changes them, no page |
+| Version upgrade | Partly | route with automatic rollback (spec 014), no page |
+| Custom domains | Not checked | page exists; needs a real domain |
+| Audit log | Partly | recorded and served by API, [#159](https://github.com/supabase-multitenant/supabase-multitenant/issues/159) |
+| Panel sign-in: MFA, SAML | Missing | password, Google, GitHub |
+| Management API (`api.supabase.com` compatible) | Missing | our `/api/platform` has its own shape |
+| MCP server | Partly | Studio's `/api/mcp` lists tools inside the project network; no way in from outside |
+| Branching | Missing | [#158](https://github.com/supabase-multitenant/supabase-multitenant/issues/158) |
+| Read replicas | Missing | on one server a replica shares the same disk and CPUs: no protection, little speed |
+| Billing, plans, multiple regions | Out of scope | self-hosted, one host |
+
+## Order of work
+
+1. OAuth: every provider settable, redirect URL list, callback shown, custom OIDC proven end to end.
+2. New API keys and JWT signing keys (also repairs the default function).
+3. `pg_cron`, then function schedules.
+4. Auth settings: anonymous, phone and SMS, templates, hooks, rate limits, sessions, passwords, CAPTCHA.
+5. Panel pages: point-in-time restore, compute size per project, usage against caps, log search gaps.
+6. Database settings; webhooks, queues and GraphQL proven or fixed.
+7. Storage S3 keys, resumable upload completed.
+8. Passkeys, OAuth server, SAML, third-party auth.
+9. CLI and MCP: the part of the Management API they need.
+10. Branching.
+
+## Moving from a hosted project
+
+`scripts/move/move.py` moves database, users, sessions and files, see [move.md](move.md) and
+`specs/014-switch-readiness/spec.md` section 6. Proven with invented data only. Still open there: no export
+bundle with a manifest (#90), sign-in providers and the JWT secret are not carried (#92), a signed URL on
+a moved file not run (#93), edge functions not carried (#94), no row event on a moved table (#96).

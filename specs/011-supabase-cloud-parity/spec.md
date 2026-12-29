@@ -164,3 +164,8 @@ A developer takes the connection string from the project page and runs `supabase
 ## Notes
 
 - Order of work: #146 real round-trip, #147/#155 delivered mail, #148 for existing projects, #163 then #156, #149, #152, #153, #164 (external database endpoint).
+
+## 2026-12-29
+
+The current feature list, taken from the Cloud docs and probed live, is `docs/parity-gap.md`. It replaces the
+inventory of 2026-10-09 and sets the order of work.

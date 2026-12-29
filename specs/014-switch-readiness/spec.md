@@ -71,6 +71,8 @@ Open.
 
 Second factor, second host or a written recovery plan, load test, audit log review.
 
+**Copy outside the host: postponed by the owner on 2026-12-29, still open.** Backups stay local until then.
+
 ## 6. Moving an application (step 5)
 
 Tool `scripts/move/move.py`, how to use it in `docs/move.md`. Rehearsed on 2026-12-28 with invented data:
