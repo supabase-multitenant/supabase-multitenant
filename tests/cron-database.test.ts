@@ -18,6 +18,10 @@ describe('the database pg_cron runs in', () => {
     const on = withCronDatabase(COMPOSE)
     expect(on).toContain('"config_file=/etc/postgresql/postgresql.conf",\n        "-c",\n        "cron.database_name=supabase_multitenant",\n        "-c",')
     expect(withCronDatabase(on)).toBe(on)
+    expect(on).toContain('"pg_net.database_name=supabase_multitenant",')
+    const older = on.replace('        "-c",\n        "pg_net.database_name=supabase_multitenant",\n', '')
+    expect(hasCronDatabase(older)).toBe(false)
+    expect(withCronDatabase(older).match(/cron\.database_name/g)).toHaveLength(1)
     expect(hasCronDatabase(COMPOSE)).toBe(false)
   })
 

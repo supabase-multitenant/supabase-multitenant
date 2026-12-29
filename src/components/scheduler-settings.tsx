@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-/** Scheduled jobs (pg_cron). New projects have them; older ones turn them on here. */
+/** Scheduled jobs (pg_cron) and HTTP calls from the database (pg_net). New projects have both. */
 export function SchedulerSettings({ projectId }: { projectId: string }) {
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
@@ -38,7 +38,7 @@ export function SchedulerSettings({ projectId }: { projectId: string }) {
       <CardHeader>
         <CardTitle>⏰ Scheduled jobs</CardTitle>
         <CardDescription>
-          Run SQL or call an Edge Function on a schedule. Create and manage jobs in Studio under
+          Run SQL or call an Edge Function on a schedule, and send database webhooks. Create and manage jobs in Studio under
           Integrations → Cron.
         </CardDescription>
       </CardHeader>
