@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
 import { prisma } from '@/lib/db'
 import { MAIL_KINDS, type MailKind, ensureMailTemplateEnv, isMailKind, mailKeys, templateError } from '@/lib/mail-template-kinds'
@@ -72,6 +72,9 @@ async function setLocked(projectId: string, kind: string, input: { subject?: unk
   const before = await stored(projectId, kind)
   const token = before?.token ?? randomBytes(24).toString('base64url')
   const names = mailKeys(kind)
+  // The service keeps a fetched body for ten minutes. A new text needs a new address, which changes
+  // the setting and so recreates the service with nothing cached.
+  const version = createHash('sha256').update(body).digest('hex').slice(0, 12)
   // The body first: the restarted service may fetch it at once.
   if (body) {
     const value = JSON.stringify({ body, token } satisfies Stored)
@@ -83,7 +86,7 @@ async function setLocked(projectId: string, kind: string, input: { subject?: unk
       project.slug,
       {
         [names.subject]: subject || null,
-        [names.template]: body ? `${panel}/api/mail-templates/${projectId}/${kind}?t=${token}` : null,
+        [names.template]: body ? `${panel}/api/mail-templates/${projectId}/${kind}?t=${token}&v=${version}` : null,
       },
       ['auth'],
       ensureMailTemplateEnv
