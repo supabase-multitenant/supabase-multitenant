@@ -1,4 +1,6 @@
 <div align="center">
+
+> **This project is now [MultiBasy](https://github.com/multibasy/multibasy).** Development continues there; this repository is kept for its history and is no longer deployed.
   <a href="https://supabase-multitenant.github.io">
     <img src="public/supabase-multitenant-logo-transparent.png" alt="Supabase Multitenant Logo" width="160" />
   </a>
