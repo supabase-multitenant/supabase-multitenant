@@ -52,9 +52,9 @@ through APIs and containers; the browser walk is a separate step.
 | Table editor, SQL editor, roles, row rules (Studio) | Not checked | Studio is served per project; browser walk pending |
 | Advisors (security, performance) | Not checked | Studio |
 | Extensions | Works | 24 of Cloud's common ones install; `plv8`, `timescaledb` are not in the Postgres 17 image |
-| Cron (`pg_cron`) | **Missing** | "can only create extension in database postgres"; our project database has another name |
+| Cron (`pg_cron`) | Works | new projects; older ones turn it on in Configure (database restarts). Job created and run from Studio in the test VM 2026-12-29. No live project switched |
 | Queues (`pgmq`) | Partly | create and send work in SQL; exposing them over the API not run |
-| Database webhooks | Not checked | schema and `pg_net` present; no delivery run |
+| Database webhooks | Works | delivery seen on a new project 2026-12-29. Projects created earlier queue calls and never send them until scheduled jobs are turned on for them |
 | Vault | Works | secret created as `postgres` |
 | Migrations with the official CLI | Works | `supabase db push` and `migration list --db-url`, CLI 3.8.0, from this host |
 | Pooler, session and transaction mode | Partly | TLS, on this host only (owner's limit); named prepared statements fail in transaction mode (spec 014) |
@@ -88,7 +88,7 @@ through APIs and containers; the browser walk is a separate step.
 | Deploy and edit in the panel, secrets | Not checked | page exists |
 | Logs | Works | panel logs, per service (issue #151) |
 | Deploy with the official CLI | Missing | needs the Management API |
-| Schedules | Missing | needs `pg_cron` |
+| Schedules | Works | `pg_cron` + `pg_net` calling a function, set up with SQL or Studio → Cron |
 | Regional invocation | Not possible | one region |
 
 ## Platform
