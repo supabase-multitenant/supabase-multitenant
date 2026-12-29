@@ -19,7 +19,8 @@ import path from 'node:path'
 import { getBackupsBasePath, getCoreBasePath, getProjectsBasePath } from './paths'
 import { must, run } from './shell'
 
-export const VAULT_KEEP = ['--keep-daily', '14', '--keep-weekly', '8']
+/** Every copy of the last 15 days, the time the write-ahead log is kept: an earlier copy of a day is what a restore to earlier that day starts from. */
+export const VAULT_KEEP = ['--keep-within', '15d', '--keep-daily', '14', '--keep-weekly', '8']
 
 /** Secrets the panel was started with, needed to bring the same panel up elsewhere. */
 export const PANEL_SECRET_NAMES = [
