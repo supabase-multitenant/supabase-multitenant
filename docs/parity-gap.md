@@ -17,7 +17,7 @@ New projects run gotrue 2.200.0, on which the sign-in settings were proven; olde
 |---|---|---|
 | Email + password, admin create user | Works | sign-in 200 |
 | Magic link, email OTP | Works | link generated and its code verified (no mail sent) |
-| SMTP per project | Partly | settings page fields reach the service; new projects get the platform's; no mail sent today |
+| SMTP per project | Works | own server from Configure. New projects use the platform's mail only as Cloud's built-in mail ([source](https://supabase.com/docs/guides/auth/auth-smtp)): to members of the organization, 2 an hour, both lifted by an own server (test VM, 2026-12-29). Projects set up earlier are as they were |
 | Email templates and subjects | Works | all six sign-in mails seen arriving in the test VM 2026-12-29, in Configure and by API. Bodies are served by a small server inside the project, so mail does not depend on the panel |
 | Social providers in the panel | Works | every provider the auth service knows, with callback URL and copy button; walked in a browser 2026-12-29. No real provider round trip (needs the app owner's own provider apps) |
 | Sign in with Claude | Works | a custom OIDC preset, as Cloud's own guide does it; reaches Anthropic's sign-in page. No round trip without the owner's Claude OAuth app |
