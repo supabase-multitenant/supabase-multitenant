@@ -11,6 +11,8 @@ through APIs and containers; the browser walk is a separate step.
 
 ## Auth
 
+New projects run gotrue 2.200.0, on which the sign-in settings were proven; older projects keep 2.196.0.
+
 | Feature | State | What was run or seen |
 |---|---|---|
 | Email + password, admin create user | Works | sign-in 200 |
@@ -32,7 +34,7 @@ through APIs and containers; the browser walk is a separate step.
 | Third-party auth (Clerk, Firebase, Auth0, Cognito, WorkOS) | Missing | no settings; empty key set |
 | Auth hooks | Partly | all six settable; the access-token hook as a database function changed a token in the test VM. HTTPS hooks and the other five not run |
 | Password rules, session lifetimes, stop sign-ups | Works | weak and short passwords refused, a 60 s session expired, sign-up refused (test VM). The leaked-password check was not run: it asks an outside service |
-| Rate limits | Partly | settable; per-address limits refused calls in the test VM, also with forged address headers. The service allows a burst of 30 first. Unlike Cloud, none are on until one is set |
+| Rate limits | Works | new projects are born with Cloud's defaults on ([source](https://supabase.com/docs/guides/auth/rate-limits)); older projects have none until switched on. Proven on the live route 2026-12-29: outside addresses counted apart from a refused one, forged address headers no help. Everything calling from the server itself or its LAN shares one address, and there is no `Sb-Forwarded-For` for server-side apps |
 | CAPTCHA | Partly | hCaptcha and Turnstile settable; a call without a token is refused. No real token tried: needs a provider account |
 | Security notification mails | Works | all seven switchable with own text; each seen arriving in the test VM |
 

@@ -49,6 +49,7 @@ import { enableKeyLines, newApiKeys } from './api-keys'
 import { withCronDatabase } from './cron-database'
 import { freeName } from './host-claims'
 import { ensureAuthProviderEnv } from './auth-providers'
+import { NEW_PROJECT_AUTH_ENV, newProjectAuth } from './new-project-auth'
 import { projectDomainOf } from './project-domain'
 
 const execAsync = promisify(exec)
@@ -299,6 +300,7 @@ export async function createProject(
     }
     // Every sign-in provider variable, and the callback address of custom providers, from the start.
     dockerComposeContent = ensureAuthProviderEnv(dockerComposeContent)
+    dockerComposeContent = newProjectAuth(dockerComposeContent)
     // Born with both kinds of key, as on Cloud. A core too old for them still makes a project.
     let bornWithNewKeys = true
     try {
@@ -338,6 +340,8 @@ export async function createProject(
       // relative. Both were missing once, and every upload failed with "must be a relative path"
       // (#163); see storageEnvVars for the exact source line in the storage image.
       ...storageEnvVars(slug),
+
+      ...NEW_PROJECT_AUTH_ENV,
 
       // Secrets - generated random values
       POSTGRES_PASSWORD: options.databasePassword || generateRandomString(32),
