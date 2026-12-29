@@ -130,6 +130,16 @@ export function fieldError(key: string, value: string): string | null {
   return null
 }
 
+/**
+ * The service ignores every per-address limit unless it is told which header holds the caller's
+ * address. Traefik sets `X-Real-Ip` itself and drops what a client sends. Mails and SMS per hour are
+ * counted without it.
+ */
+export function rateLimitHeader(env: Record<string, string>): string | null {
+  const perAddress = Object.keys(env).some((key) => /^GOTRUE_RATE_LIMIT_(?!HEADER$|EMAIL_SENT$|SMS_SENT$)/.test(key))
+  return perAddress ? 'X-Real-Ip' : null
+}
+
 /** What the settings must satisfy together, given everything that will be in force. */
 export function combinedError(env: Record<string, string>): string | null {
   if (env.GOTRUE_SECURITY_CAPTCHA_ENABLED === 'true' && !(env.GOTRUE_SECURITY_CAPTCHA_SECRET && env.GOTRUE_SECURITY_CAPTCHA_PROVIDER)) {

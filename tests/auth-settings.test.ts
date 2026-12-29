@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { AUTH_FIELDS, combinedError, fieldError, wireAuthSettings } from '../src/lib/auth-settings-fields'
+import { AUTH_FIELDS, combinedError, fieldError, rateLimitHeader, wireAuthSettings } from '../src/lib/auth-settings-fields'
 
 const COMPOSE = `services:
   auth:
@@ -27,6 +27,11 @@ describe('sign-in settings', () => {
     expect(fieldError('SERVICE_ROLE_KEY', 'x')).toMatch(/Unknown/)
     expect(combinedError({ GOTRUE_SECURITY_CAPTCHA_ENABLED: 'true' })).toMatch(/secret/)
     expect(combinedError({ GOTRUE_HOOK_SEND_SMS_URI: 'https://h.test' })).toMatch(/signing secret/)
+  })
+
+  it('names the address header only when a per-address limit is set', () => {
+    expect(rateLimitHeader({ GOTRUE_RATE_LIMIT_OTP: '5' })).toBe('X-Real-Ip')
+    expect(rateLimitHeader({ GOTRUE_RATE_LIMIT_EMAIL_SENT: '5', GOTRUE_RATE_LIMIT_HEADER: 'X-Real-Ip' })).toBeNull()
   })
 
   it('has one field per setting', () => {

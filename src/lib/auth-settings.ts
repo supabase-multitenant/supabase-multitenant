@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db'
-import { AUTH_FIELDS, HOOKS, combinedError, fieldError, wireAuthSettings } from '@/lib/auth-settings-fields'
+import { AUTH_FIELDS, HOOKS, combinedError, fieldError, rateLimitHeader, wireAuthSettings } from '@/lib/auth-settings-fields'
 import { withProjectLock } from '@/lib/project-lock'
 import { SettingsRolledBack, applySettings } from '@/lib/settings-apply'
 
@@ -63,6 +63,9 @@ async function saveLocked(projectId: string, sent: unknown) {
   }
   const problem = combinedError(after)
   if (problem) throw new AuthOptionsError(problem)
+  if (Object.keys(changes).some((key) => key.startsWith('GOTRUE_RATE_LIMIT_'))) {
+    changes.GOTRUE_RATE_LIMIT_HEADER = rateLimitHeader(after)
+  }
 
   try {
     await applySettings(projectId, slug, changes, ['auth'], (compose) => wireAuthSettings(compose, changes))
