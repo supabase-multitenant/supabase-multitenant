@@ -55,7 +55,6 @@ describe('what a project may do through the relay', () => {
 
   it('follows the panel mark, not the settings a member can edit', () => {
     expect(relayEntry(env, ['a@o.test'])).toEqual({ password: 'pw', recipients: ['a@o.test'], perHour: 2 })
-    expect(relayEntry({ ...env, PLATFORM_MAIL: 'all' }, [])).toEqual({ password: 'pw', recipients: '*', perHour: 0 })
     expect(relayEntry({ SMTP_HOST: 'smbt-mail', SMTP_PORT: '2525', SMTP_PASS: 'pw' }, ['a@o.test'])).toBeNull()
     expect(relayEntry({ ...env, SMTP_HOST: 'mine.test' }, ['a@o.test'])).toBeNull()
   })

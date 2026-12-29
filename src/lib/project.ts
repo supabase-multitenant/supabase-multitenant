@@ -89,7 +89,7 @@ async function checkDockerPrerequisites() {
   }
 
   try {
-    await execAsync('docker compose version')
+    await execAsync('docker compose version', { env: await composeEnv() })
     checks.dockerCompose = true
   } catch {
     // Docker Compose not available
@@ -614,7 +614,7 @@ async function deployProjectLocked(projectId: string) {
     try {
       const envPath = path.join(projectDir, '.env')
       const file = Object.fromEntries(
-        [...(await fs.readFile(envPath, 'utf8')).matchAll(/^(SMTP_[A-Z_]+|PLATFORM_MAIL)=(.*)$/gm)].map((m) => [m[1], m[2].trim()])
+        [...(await fs.readFile(envPath, 'utf8')).matchAll(/^(SMTP_[A-Z_]+)=(.*)$/gm)].map((m) => [m[1], m[2].trim()])
       )
       const platform = platformSmtpEnv()
       const relay = platform && relaySmtpEnv(project.slug, crypto.randomBytes(24).toString('hex'), platform)
@@ -622,7 +622,7 @@ async function deployProjectLocked(projectId: string) {
       // A project that gets platform mail now gets it with the limit.
       if (change) change = { ...change, [PLATFORM_MAIL_KEY]: 'members' }
       else if (relay && holdsPlatformAccount(file, platform)) {
-        change = { ...relay, [PLATFORM_MAIL_KEY]: file.PLATFORM_MAIL ? 'members' : 'all' }
+        change = { ...relay, [PLATFORM_MAIL_KEY]: 'members' }
       }
       if (change) {
         await mergeEnvFile(envPath, change)

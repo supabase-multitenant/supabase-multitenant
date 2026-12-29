@@ -19,7 +19,7 @@ const configDirectory = () => path.join(path.dirname(getBackupsBasePath()), 'sha
 
 export interface RelayProject {
   password: string
-  recipients: string[] | '*'
+  recipients: string[]
   perHour: number
 }
 
@@ -27,8 +27,6 @@ export interface RelayProject {
 export function relayEntry(env: Record<string, string>, members: string[]): RelayProject | null {
   const mark = env[PLATFORM_MAIL_KEY]
   if (!mark || !usesRelay(env) || !env.SMTP_PASS) return null
-  // `all` marks a project that used the platform's account before the limit existed.
-  if (mark === 'all') return { password: env.SMTP_PASS, recipients: '*', perHour: 0 }
   return { password: env.SMTP_PASS, recipients: members, perHour: Number(PLATFORM_MAILS_PER_HOUR) }
 }
 

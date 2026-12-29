@@ -89,8 +89,6 @@ export const holdsPlatformAccount = (env: SmtpEnv, platform: Record<string, stri
 /** What a marked project's settings must become; `null` removes one. */
 export function platformMailSettings(env: SmtpEnv, addresses: string[]): Record<string, string | null> {
   if (usesRelay(env)) {
-    // `all`: it used the platform's account before the limit existed, and keeps what it had.
-    if (env[PLATFORM_MAIL_KEY] === 'all') return {}
     // An empty list would mean "anyone" to the auth service.
     return { [PLATFORM_MAIL_KEY]: 'members', [ADDRESSES]: addresses.join(',') || 'nobody@invalid.invalid', [HOURLY]: PLATFORM_MAILS_PER_HOUR }
   }

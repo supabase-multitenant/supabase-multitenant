@@ -1,3 +1,4 @@
+import { composeEnv } from '@/lib/compose-env'
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePanelOwner } from '@/lib/access'
 import { exec } from 'child_process'
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest) {
     }
     
     try {
-      await execAsync('docker compose version')
+      await execAsync('docker compose version', { env: await composeEnv() })
       checks.dockerCompose = true
     } catch {
       // Docker Compose not available

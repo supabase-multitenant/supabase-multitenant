@@ -26,10 +26,6 @@ describe('platform mail', () => {
     expect(platformMailSettings(relay, []).GOTRUE_EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES).toBe('nobody@invalid.invalid')
   })
 
-  it('leaves a project that had platform mail before the limit as it was', () => {
-    expect(platformMailSettings({ ...relay, PLATFORM_MAIL: 'all' }, ['a@o.test'])).toEqual({})
-  })
-
   it('lifts both limits for an own server, keeping an own hourly number', () => {
     const own = { ...relay, SMTP_HOST: 'mine.test', SMTP_PASS: 'mine' }
     expect(platformMailSettings({ ...own, GOTRUE_RATE_LIMIT_EMAIL_SENT: '2' }, [])).toEqual({

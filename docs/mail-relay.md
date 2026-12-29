@@ -6,8 +6,7 @@ private network, with a name and password of their own.
 
 - The relay alone holds the account, in `/data/shared/mail-relay/config.json` (mode 600), written by the panel.
 - It serves only projects the panel marked (`PLATFORM_MAIL`, not editable by members).
-- `members`: recipients are the organization's members, 2 mails an hour. `all`: a project that used
-  the account before the limit existed, not limited.
+- Recipients are the organization's members, 2 mails an hour.
 - It sets the sender to the platform's address whatever the project wrote.
 - A project with its own SMTP server is dropped from the rules when the setting is saved.
 

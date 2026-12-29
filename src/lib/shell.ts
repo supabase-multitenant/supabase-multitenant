@@ -2,13 +2,17 @@
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 
+import { dockerClientEnv } from './compose-env'
+
 export function run(
   command: string,
   args: string[],
   options: { env?: NodeJS.ProcessEnv; stdoutFile?: string } = {}
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { env: options.env ?? process.env })
+    // Docker and compose fill `${NAME}` in project files from this: never the panel's own settings.
+    const env = options.env ?? (command === 'docker' ? dockerClientEnv(process.env) : process.env)
+    const child = spawn(command, args, { env })
     let stdout = ''
     let stderr = ''
     let written: Promise<void> = Promise.resolve()
