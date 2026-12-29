@@ -252,42 +252,15 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
     }
   }
 
-  const generateSecureKey = (length: number = 32) => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-    let result = ''
-    for (let i = 0; i < length; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length))
-    }
-    return result
-  }
+  const [generateError, setGenerateError] = useState('')
 
-  const handleGenerateSecrets = () => {
-    const jwtSecret = generateSecureKey(64)
-    const projectId = `project-${Date.now()}`
-
-    setEnvVars(prev => ({
-      ...prev,
-      POSTGRES_PASSWORD: generateSecureKey(32),
-      JWT_SECRET: jwtSecret,
-      ANON_KEY: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(JSON.stringify({
-        role: 'anon',
-        iss: 'supabase',
-        iat: Math.floor(Date.now() / 1000),
-        exp: Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60) // 1 year
-      }))}.${generateSecureKey(43)}`,
-      SERVICE_ROLE_KEY: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(JSON.stringify({
-        role: 'service_role',
-        iss: 'supabase',
-        iat: Math.floor(Date.now() / 1000),
-        exp: Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60) // 1 year
-      }))}.${generateSecureKey(43)}`,
-      DASHBOARD_PASSWORD: generateSecureKey(16),
-      SECRET_KEY_BASE: generateSecureKey(64),
-      VAULT_ENC_KEY: generateSecureKey(32),
-      POOLER_TENANT_ID: projectId,
-      LOGFLARE_PUBLIC_ACCESS_TOKEN: generateSecureKey(64),
-      LOGFLARE_PRIVATE_ACCESS_TOKEN: generateSecureKey(64),
-    }))
+  // Made on the server: the API keys have to be signed with the new JWT secret.
+  const handleGenerateSecrets = async () => {
+    setGenerateError('')
+    const response = await fetch(`/api/projects/${projectId}/secrets/generate`, { method: 'POST' })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) return setGenerateError(data.error ?? `Could not generate secrets (${response.status})`)
+    setEnvVars(prev => ({ ...prev, ...data.secrets }))
   }
 
   const handleInputChange = (key: string, value: string) => {
@@ -682,6 +655,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
                 >
                   Generate New Secure Secrets
                 </Button>
+                {generateError && <p className="text-sm text-red-500">{generateError}</p>}
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

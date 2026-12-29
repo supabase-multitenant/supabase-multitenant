@@ -78,6 +78,10 @@ async function call(projectId: string, path: string, init: RequestInit = {}) {
     throw new CustomProviderError('The sign-in service is unreachable')
   })
   const body = await response.json().catch(() => ({}))
+  // No JSON and a gateway status: nothing behind the project's address yet.
+  if (!body?.msg && !body?.message && [404, 502, 503].includes(response.status)) {
+    throw new CustomProviderError('The sign-in service is not answering. Deploy the project, or wait until it has started.')
+  }
   if (!response.ok) {
     const message = body?.msg || body?.message || `The sign-in service answered ${response.status}`
     throw new CustomProviderError(String(message).slice(0, 300), response.status < 500 ? response.status : 502)
