@@ -863,6 +863,12 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
                 <CardDescription>
                   SMTP settings for authentication emails.
                 </CardDescription>
+                {(envVars as Record<string, string>).PLATFORM_MAIL && (
+                  <p className="text-sm text-amber-600 dark:text-amber-400">
+                    This project uses the platform&apos;s mail server. Mail goes only to members of your organization,
+                    at most 2 an hour. Enter your own SMTP server, save and deploy to lift both limits.
+                  </p>
+                )}
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

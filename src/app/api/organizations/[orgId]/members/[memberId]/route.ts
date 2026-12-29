@@ -9,6 +9,7 @@ import {
   validatePermissions,
   type Permission,
 } from '@/lib/authz'
+import { refreshPlatformMail } from '@/lib/platform-mail'
 
 interface RouteContext {
   params: Promise<{ orgId: string; memberId: string }>
@@ -159,6 +160,7 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
     }
 
     await prisma.organizationMember.delete({ where: { id: target.member.id } })
+    void refreshPlatformMail(orgId)
 
     await recordAudit({
       action: 'member.remove',

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { recordAudit } from '@/lib/access'
 import { getSessionUser } from '@/lib/auth'
 import { decideLeave, statusForDecision } from '@/lib/org-lifecycle'
+import { refreshPlatformMail } from '@/lib/platform-mail'
 
 /**
  * Leave an organization: remove your own membership.
@@ -53,6 +54,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     }
 
     await prisma.organizationMember.delete({ where: { id: membership!.id } })
+    void refreshPlatformMail(orgId)
 
     await recordAudit({
       action: 'member.leave',

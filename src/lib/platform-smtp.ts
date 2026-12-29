@@ -59,3 +59,31 @@ export function mustDropPlatformPassword(after: SmtpEnv, platform: Record<string
   if (!platform || after.SMTP_PASS !== platform.SMTP_PASS) return false
   return ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER'].some((key) => after[key] !== platform[key])
 }
+
+/**
+ * Mail through the platform's account is limited as Cloud limits its built-in mail
+ * (https://supabase.com/docs/guides/auth/auth-smtp): only to members of the organization, two an
+ * hour. A project with its own SMTP server is not limited. `PLATFORM_MAIL` marks a project the
+ * limit applies to; projects set up before it have no mark and are left as they are.
+ */
+export const PLATFORM_MAIL_KEY = 'PLATFORM_MAIL'
+const ADDRESSES = 'GOTRUE_EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES'
+const HOURLY = 'GOTRUE_RATE_LIMIT_EMAIL_SENT'
+export const PLATFORM_MAILS_PER_HOUR = '2'
+
+export const usesPlatformSmtp = (env: SmtpEnv, platform: Record<string, string> | null) =>
+  Boolean(platform) && env.SMTP_HOST === platform!.SMTP_HOST && env.SMTP_PASS === platform!.SMTP_PASS
+
+/** What a marked project's settings must become; `null` removes one. */
+export function platformMailSettings(env: SmtpEnv, addresses: string[], platform: Record<string, string> | null): Record<string, string | null> {
+  if (usesPlatformSmtp(env, platform)) {
+    // An empty list would mean "anyone" to the auth service.
+    return { [PLATFORM_MAIL_KEY]: 'members', [ADDRESSES]: addresses.join(',') || 'nobody@invalid.invalid', [HOURLY]: PLATFORM_MAILS_PER_HOUR }
+  }
+  return { [PLATFORM_MAIL_KEY]: null, [ADDRESSES]: null, ...(env[HOURLY] === PLATFORM_MAILS_PER_HOUR ? { [HOURLY]: null } : {}) }
+}
+
+/** The changes that are not already so. */
+export function pending(env: SmtpEnv, wanted: Record<string, string | null>): Record<string, string | null> {
+  return Object.fromEntries(Object.entries(wanted).filter(([key, value]) => (env[key] ?? null) !== value))
+}

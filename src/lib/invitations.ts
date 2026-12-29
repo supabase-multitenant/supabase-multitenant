@@ -6,6 +6,7 @@ import {
   validatePermissions,
   type Permission,
 } from './authz'
+import { refreshPlatformMail } from '@/lib/platform-mail'
 
 /**
  * Organization invitations.
@@ -316,6 +317,7 @@ export async function acceptInvitation(params: {
       data: { status: 'accepted', acceptedAt: new Date(), acceptedByUserId: params.userId },
     }),
   ])
+  void refreshPlatformMail(invite.organizationId)
 
   return {
     organizationId: invite.organizationId,

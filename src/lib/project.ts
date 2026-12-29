@@ -8,7 +8,9 @@ import { writeSecretFile } from './secret-file'
 import { storageEnvVars } from './storage-env'
 import { studioNameEnv } from './studio-names'
 import { planEnvWrite } from './env-update'
-import { mustDropPlatformPassword, platformSmtpEnv, smtpMigration } from './platform-smtp'
+import { PLATFORM_MAIL_KEY, mustDropPlatformPassword, platformMailSettings, platformSmtpEnv, smtpMigration } from './platform-smtp'
+import { platformMailAddresses, reconcilePlatformMail } from './platform-mail'
+import { wireAuthSettings } from './auth-settings-fields'
 import { mergeEnvFile } from './env-file'
 import { removeProjectTraefikConfig } from './traefik'
 import { getCoreBasePath, getProjectsBasePath } from './paths'
@@ -301,6 +303,16 @@ export async function createProject(
     // Every sign-in provider variable, and the callback address of custom providers, from the start.
     dockerComposeContent = ensureAuthProviderEnv(dockerComposeContent)
     dockerComposeContent = newProjectAuth(dockerComposeContent)
+    // The platform's mail account reaches members only, until the project has its own.
+    const platformSmtp = platformSmtpEnv()
+    const platformMailAtBirth: Record<string, string> = {}
+    if (platformSmtp) {
+      const addresses = await platformMailAddresses(options.organizationId, userId)
+      for (const [key, value] of Object.entries(platformMailSettings(platformSmtp, addresses, platformSmtp))) {
+        if (value !== null) platformMailAtBirth[key] = value
+      }
+      dockerComposeContent = wireAuthSettings(dockerComposeContent, platformMailAtBirth)
+    }
     // Born with both kinds of key, as on Cloud. A core too old for them still makes a project.
     let bornWithNewKeys = true
     try {
@@ -419,6 +431,7 @@ export async function createProject(
 
       // Real outgoing mail when the platform has an SMTP account; otherwise the fake mailer above.
       ...(platformSmtpEnv() ?? {}),
+      ...platformMailAtBirth,
     }
 
     // Write initial .env file with unique defaults
@@ -595,6 +608,8 @@ async function deployProjectLocked(projectId: string) {
       const current = /^SMTP_HOST=(.*)$/m.exec(await fs.readFile(envPath, 'utf8'))?.[1]?.trim()
       const migration = smtpMigration(current, platformSmtpEnv())
       if (migration) {
+        // A project that gets platform mail now gets it with the limit.
+        Object.assign(migration, { [PLATFORM_MAIL_KEY]: 'members' })
         await mergeEnvFile(envPath, migration)
         for (const [key, value] of Object.entries(migration)) {
           await prisma.projectEnvVar.upsert({
@@ -608,6 +623,8 @@ async function deployProjectLocked(projectId: string) {
     } catch (smtpError) {
       console.warn(`Could not apply platform SMTP to ${project.slug}:`, smtpError)
     }
+    // Not caught: a project must not start with platform mail and no limit.
+    await reconcilePlatformMail(project.id)
 
     // Run pre-flight checks
     console.log('Running pre-flight checks...')

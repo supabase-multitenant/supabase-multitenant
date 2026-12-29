@@ -9,6 +9,7 @@ import {
   permissionsForRole,
   validatePermissions,
 } from '@/lib/authz'
+import { refreshPlatformMail } from '@/lib/platform-mail'
 
 interface RouteContext {
   params: Promise<{ orgId: string }>
@@ -174,6 +175,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         customRoleId,
       },
     })
+    void refreshPlatformMail(orgId)
 
     await recordAudit({
       action: 'member.add',
