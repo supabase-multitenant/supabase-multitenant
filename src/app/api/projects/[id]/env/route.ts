@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { ROTATE_ONLY, isOwnedElsewhere, readableEnv } from '@/lib/env-owned'
 import { updateProjectEnvVars } from '@/lib/project'
 import { prisma } from '@/lib/db'
 import { recordAudit, requireProjectPermission } from '@/lib/access'
@@ -14,7 +15,7 @@ interface RouteContext {
  *
  * Reading them is `env:read` — a distinct permission precisely because it
  * exposes secrets: a viewer can inspect a project without being able to drain
- * its service-role key.
+ * its service-role key. Settings with their own screen are not returned (`env-owned.ts`).
  */
 export async function GET(request: NextRequest, { params }: RouteContext) {
   const { id } = await params
@@ -26,12 +27,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
       where: { projectId: id }
     })
 
-    const envVarsObject: Record<string, string> = {}
-    envVars.forEach(envVar => {
-      envVarsObject[envVar.key] = envVar.value
-    })
-
-    return NextResponse.json({ envVars: envVarsObject })
+    return NextResponse.json({ envVars: readableEnv(envVars) })
   } catch (error) {
     console.error('Get env vars error:', error)
     return NextResponse.json(
@@ -56,8 +52,18 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       )
     }
 
-    // The editor sends the full set it loaded, so a missing key is a deliberate removal.
-    const result = await updateProjectEnvVars(id, envVars, { removeMissing: true })
+    // A merge: the editor sends what was changed on it, and has no way to delete a setting.
+    const changes = Object.fromEntries(
+      Object.entries(envVars as Record<string, unknown>)
+        .filter(([key, value]) => typeof value === 'string' && !isOwnedElsewhere(key))
+        .map(([key, value]) => [key, value as string])
+    )
+    const stored = await prisma.projectEnvVar.findMany({ where: { projectId: id, key: { in: [...ROTATE_ONLY, 'JWT_KEYS'] } } })
+    const now = new Map(stored.map((row) => [row.key, row.value]))
+    if (now.get('JWT_KEYS') && ROTATE_ONLY.some((key) => key in changes && changes[key] !== now.get(key))) {
+      return NextResponse.json({ error: 'The JWT secret and API keys of this project change by rotating them' }, { status: 409 })
+    }
+    const result = await updateProjectEnvVars(id, changes)
 
     if (!result.success) {
       return NextResponse.json(
@@ -74,7 +80,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       actorEmail: auth.session.user.email,
       targetType: 'project',
       targetId: id,
-      metadata: { keys: Object.keys(envVars) },
+      metadata: { keys: Object.keys(changes) },
     })
 
     return NextResponse.json({ success: true })

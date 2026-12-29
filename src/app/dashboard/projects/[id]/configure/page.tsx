@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AiAssistantSettings } from '@/components/ai-assistant-settings'
 import { AuthProvidersSettings } from '@/components/auth-providers-settings'
+import { ApiKeysSettings } from '@/components/api-keys-settings'
 import { AuthUrlsSettings } from '@/components/auth-urls-settings'
 import { CustomProvidersSettings } from '@/components/custom-providers-settings'
 
@@ -20,6 +21,9 @@ interface ConfigureProjectPageProps {
 }
 
 export default function ConfigureProjectPage({ params }: ConfigureProjectPageProps) {
+  // What the form last loaded or saved; null until the project has stored settings.
+  const saved = useRef<Record<string, string> | null>(null)
+
   const [envVars, setEnvVars] = useState({
     // Secrets
     POSTGRES_PASSWORD: 'your-super-secret-and-long-postgres-password',
@@ -73,7 +77,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
     SMTP_HOST: 'supabase-mail',
     SMTP_PORT: '2500',
     SMTP_USER: 'fake_mail_user',
-    SMTP_PASS: 'fake_mail_password',
+    SMTP_PASS: '',
     SMTP_SENDER_NAME: 'fake_sender',
     ENABLE_ANONYMOUS_USERS: 'false',
 
@@ -89,9 +93,6 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
 
     // ImgProxy
     IMGPROXY_ENABLE_WEBP_DETECTION: 'true',
-
-    // OpenAI
-    OPENAI_API_KEY: '',
 
     // Functions
     FUNCTIONS_VERIFY_JWT: 'false',
@@ -154,10 +155,11 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
           const data = await response.json()
           if (data.envVars && Object.keys(data.envVars).length > 0) {
             // Update state with existing environment variables
-            setEnvVars(prev => ({
-              ...prev,
-              ...data.envVars
-            }))
+            setEnvVars(prev => {
+              const next = { ...prev, ...data.envVars }
+              saved.current = next
+              return next
+            })
           }
         }
       } catch (error) {
@@ -404,10 +406,17 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(envVars),
+        // Only what was changed on this form, so a tab opened earlier does not undo later changes.
+        // A project with nothing stored yet gets the whole form.
+        body: JSON.stringify(
+          saved.current
+            ? Object.fromEntries(Object.entries(envVars).filter(([key, value]) => value !== saved.current?.[key]))
+            : envVars
+        ),
       })
 
       if (response.ok) {
+        saved.current = { ...envVars }
         setSuccess('Configuration saved successfully!')
       } else {
         const data = await response.json()
@@ -900,6 +909,8 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
                       id="smtp_pass"
                       type="password"
                       value={envVars.SMTP_PASS}
+                      placeholder="Leave empty to keep the current one"
+                      autoComplete="new-password"
                       onChange={createInputHandler('SMTP_PASS')}
                     />
                   </div>
@@ -972,6 +983,7 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
 
             {/* AI Assistant Section */}
             {projectId && <AiAssistantSettings projectId={projectId} />}
+            {projectId && <ApiKeysSettings projectId={projectId} />}
             {projectId && <AuthUrlsSettings projectId={projectId} />}
             {projectId && <AuthProvidersSettings projectId={projectId} />}
             {projectId && <CustomProvidersSettings projectId={projectId} />}
@@ -986,16 +998,6 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="openai_api_key">OpenAI API Key (Optional)</Label>
-                    <Input
-                      id="openai_api_key"
-                      type="password"
-                      placeholder="For SQL Editor Assistant"
-                      value={envVars.OPENAI_API_KEY}
-                      onChange={createInputHandler('OPENAI_API_KEY')}
-                    />
-                  </div>
                   <div className="space-y-2">
                     <Label htmlFor="kong_http_port">Kong HTTP Port</Label>
                     <Input

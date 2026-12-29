@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { NextRequest } from 'next/server'
 
 import { getSession, notFound } from '@/lib/api-auth'
+import { signingKeys } from '@/lib/api-keys'
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
 import { recordAudit, requireProjectPermission } from '@/lib/access'
 import { prisma } from '@/lib/db'
@@ -67,11 +68,16 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     now: Math.floor(Date.now() / 1000),
   })
 
+  // A project with signing keys verifies against its key set, not JWT_SECRET, so the set is rebuilt
+  // with the new secret and a new signing key; otherwise the new keys would be refused.
+  const enabled = await prisma.projectEnvVar.findFirst({ where: { projectId: project.id, key: 'JWT_KEYS' } })
+
   // The 1fc753d path: database and .env are written together, merging rather than replacing.
   const written = await updateProjectEnvVars(project.id, {
     JWT_SECRET: jwtSecret,
     ANON_KEY: anonKey,
     SERVICE_ROLE_KEY: serviceRoleKey,
+    ...(enabled ? signingKeys(jwtSecret) : {}),
   })
   if (!written.success) {
     return Response.json({ error: written.error ?? 'Could not write the new keys' }, { status: 500 })

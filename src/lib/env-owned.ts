@@ -1,0 +1,23 @@
+/**
+ * Settings the general editor neither receives nor writes: each has its own screen, or is a secret
+ * that only goes in. Without this the editor handed client secrets and the private signing key to
+ * anyone with `env:read`, and saving a form opened earlier undid what the other screens had saved.
+ */
+const OWNED = [
+  /^GOTRUE_EXTERNAL_/, // sign-in providers
+  /^(JWT_KEYS|JWT_JWKS|ANON_KEY_ASYMMETRIC|SERVICE_ROLE_KEY_ASYMMETRIC)$/, // signing keys
+  /^SUPABASE_(PUBLISHABLE|SECRET)_KEY$/,
+  /^OPENAI_(API_KEY|BASE_URL)$/, // the assistant card
+]
+
+/** Write-only: never sent to the browser, saved when the user types a new one. */
+const WRITE_ONLY = /^SMTP_PASS$/
+
+export const isOwnedElsewhere = (key: string) => OWNED.some((pattern) => pattern.test(key))
+
+export function readableEnv(rows: Array<{ key: string; value: string }>): Record<string, string> {
+  return Object.fromEntries(rows.filter((r) => !isOwnedElsewhere(r.key) && !WRITE_ONLY.test(r.key)).map((r) => [r.key, r.value]))
+}
+
+/** Once a project has signing keys, these three change only by rotating, which keeps the sets in step. */
+export const ROTATE_ONLY = ['JWT_SECRET', 'ANON_KEY', 'SERVICE_ROLE_KEY']

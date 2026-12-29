@@ -129,7 +129,15 @@ export function tenantInputsFromProjects(
       host,
       port: tenantSlot(slot).listenerPort,
       customDomains: project.domain ? [project.domain] : [],
-      secrets: { anonKey, serviceRoleKey, publicUrl: `https://${host}` },
+      secrets: {
+        anonKey,
+        serviceRoleKey,
+        publicUrl: `https://${host}`,
+        publishableKey: project.env.SUPABASE_PUBLISHABLE_KEY,
+        secretKey: project.env.SUPABASE_SECRET_KEY,
+        anonKeyAsymmetric: project.env.ANON_KEY_ASYMMETRIC,
+        serviceRoleKeyAsymmetric: project.env.SERVICE_ROLE_KEY_ASYMMETRIC,
+      },
     })
   }
 

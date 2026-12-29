@@ -201,7 +201,8 @@ export function findCrossTenantSecretLeaks(
     const leaks: string[] = []
     for (const other of tenants) {
       if (other.slug === tenant.slug) continue
-      const foreign = [other.secrets?.anonKey, other.secrets?.serviceRoleKey].filter(
+      const s = other.secrets
+      const foreign = [s?.anonKey, s?.serviceRoleKey, s?.publishableKey, s?.secretKey, s?.serviceRoleKeyAsymmetric].filter(
         (value) => typeof value === 'string' && value.length > 8 && own.includes(value)
       )
       if (foreign.length > 0) leaks.push(other.slug)
