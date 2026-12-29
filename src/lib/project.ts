@@ -646,7 +646,7 @@ async function deployProjectLocked(projectId: string) {
         try {
           await execAsync('docker compose pull', {
             cwd: projectDir,
-            env: await composeEnv(projectDir),
+            env: await composeEnv(),
             timeout: 300000, // 5 minute timeout
             maxBuffer: 1024 * 1024 * 10 // 10MB buffer
           })
@@ -662,7 +662,7 @@ async function deployProjectLocked(projectId: string) {
       console.log('Starting Supabase services...')
       await execAsync('docker compose up -d --remove-orphans', {
         cwd: projectDir,
-        env: await composeEnv(projectDir),
+        env: await composeEnv(),
         timeout: 300000, // 5 minute timeout
         maxBuffer: 1024 * 1024 * 10 // 10MB buffer
       })
@@ -690,7 +690,7 @@ async function deployProjectLocked(projectId: string) {
     try {
       const { stdout } = await execAsync('docker compose ps --format json', {
         cwd: projectDir,
-        env: await composeEnv(projectDir),
+        env: await composeEnv(),
         maxBuffer: 1024 * 1024 * 2 // 2MB buffer for container status
       })
       const containers = JSON.parse(`[${stdout.trim().split('\n').join(',')}]`)
@@ -799,7 +799,7 @@ async function pauseProjectLocked(projectId: string) {
     const projectDir = path.join(getProjectsBasePath(), project.slug, 'docker')
 
     // Stop Docker containers
-    await execAsync('docker compose stop', { cwd: projectDir, env: await composeEnv(projectDir) })
+    await execAsync('docker compose stop', { cwd: projectDir, env: await composeEnv() })
 
     // Update project status
     await prisma.project.update({
@@ -831,12 +831,12 @@ async function resumeProjectLocked(projectId: string) {
     // containers rather than a recreate — seconds instead of a redeploy. If a container was
     // removed while paused, fall back to `up -d`.
     try {
-      await execAsync('docker compose start', { cwd: projectDir, env: await composeEnv(projectDir) })
+      await execAsync('docker compose start', { cwd: projectDir, env: await composeEnv() })
     } catch (startError) {
       console.warn('compose start failed, falling back to up -d:', startError)
       await execAsync('docker compose up -d --remove-orphans', {
         cwd: projectDir,
-        env: await composeEnv(projectDir),
+        env: await composeEnv(),
         timeout: 300000,
         maxBuffer: 1024 * 1024 * 5,
       })
@@ -888,7 +888,7 @@ async function deleteProjectLocked(projectId: string) {
       console.log(`Stopping Docker containers for project ${project.slug}...`)
       await execAsync('docker compose down --volumes --remove-orphans', {
         cwd: dockerDir,
-        env: await composeEnv(dockerDir),
+        env: await composeEnv(),
         timeout: 120000, // 2 minutes timeout
         maxBuffer: 1024 * 1024 * 5 // 5MB buffer
       })

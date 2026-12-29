@@ -65,7 +65,7 @@ export function withImages(compose: string, wanted: Record<string, string>): { c
 async function composeRun(dir: string, args: string[]): Promise<string> {
   const { stdout } = await exec('docker', ['compose', ...args], {
     cwd: dir,
-    env: await composeEnv(dir),
+    env: await composeEnv(),
     timeout: 600_000,
     maxBuffer: 8 * 1024 * 1024,
   })

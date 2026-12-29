@@ -1,64 +1,21 @@
 /**
  * The environment a project's `docker compose` runs in.
  *
- * Compose interpolation prefers the calling process's environment over the project's `.env` file.
- * The panel therefore leaks its own settings into every tenant: its `POSTGRES_PASSWORD`,
- * `DATABASE_URL` and friends are exported in the panel container, and a tenant that also defines
- * them silently boots with the *panel's* credentials instead of its own. The failure is a
- * crash-loop (auth, rest, storage and realtime all refused by their own database), not an error
- * naming the cause — found live on 2026-10-09, where `supabase_auth_admin` could not authenticate
- * against the tenant database while the same credentials worked by hand.
+ * Compose fills every `${NAME}` it finds, in the compose file and in the values of `.env` and
+ * `.env.functions`, from the calling process first. Those files hold text a project's members
+ * write, so anything in this environment is theirs to read: a function secret written as
+ * `${NEXTAUTH_SECRET}` once arrived holding the panel's. It also booted projects on the panel's
+ * database password (found live on 2026-10-09).
  *
- * The rule here is deliberately not a list of the variables that bit us: **any key the project's
- * `.env` defines is removed from the child environment**, so the project's own file is always the
- * source of truth — including for variables nobody has thought of yet.
+ * So compose gets an allow list of what the docker client itself needs, and nothing else.
  */
-import { promises as fs } from 'fs'
-import * as path from 'path'
+const PASSED = /^(PATH|HOME|USER|TMPDIR|TZ|LANG|LC_[A-Z_]+|XDG_[A-Z_]+|DOCKER_[A-Z_]+|BUILDKIT_[A-Z_]+|COMPOSE_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy)$/
 
-/** Variable names a `.env` file defines: `KEY=…` lines, ignoring blanks and comments. */
-export function envKeysFromText(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && !line.startsWith('#') && line.includes('='))
-    .map((line) => line.slice(0, line.indexOf('=')).trim())
-    .filter(Boolean)
+export function dockerClientEnv(from: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(from).filter(([key]) => PASSED.test(key))) as NodeJS.ProcessEnv
 }
 
-/** The keys a project's `docker/.env` defines. A missing or unreadable file yields no keys. */
-export async function projectEnvKeys(dockerDir: string): Promise<string[]> {
-  try {
-    return envKeysFromText(await fs.readFile(path.join(dockerDir, '.env'), 'utf8'))
-  } catch {
-    return []
-  }
+/** Use at every compose call site. The project's own `.env` is read by compose from its directory. */
+export async function composeEnv(): Promise<NodeJS.ProcessEnv> {
+  return dockerClientEnv(process.env)
 }
-
-/**
- * `panelEnv` minus every key the project defines.
- *
- * Pure, and does not mutate its input — the caller's `process.env` must survive intact, or one
- * project's compose run would strip the panel's own environment for the rest of the process.
- */
-export function envWithoutKeys<T extends Record<string, string | undefined>>(
-  panelEnv: T,
-  keys: string[]
-): T {
-  const child = { ...panelEnv }
-  for (const key of keys) {
-    delete child[key]
-  }
-  return child
-}
-
-/**
- * The environment to hand `docker compose` for the project whose compose file lives in `dockerDir`.
- *
- * Use at every compose call site, so a create, deploy, pause, resume, service-group change or
- * delete can never inject the panel's configuration into a tenant.
- */
-export async function composeEnv(dockerDir: string): Promise<NodeJS.ProcessEnv> {
-  return envWithoutKeys(process.env, await projectEnvKeys(dockerDir))
-}
-
