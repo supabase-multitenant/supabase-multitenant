@@ -16,8 +16,9 @@ async function handle(request: NextRequest, { params }: RouteContext, write: boo
     const project = await prisma.project.findFirst({ where: { OR: [{ slug: id }, { id }] }, select: { id: true } })
     if (!project) return NextResponse.json({ error: 'No such project' }, { status: 404 })
     if (!write) return NextResponse.json(await readScheduler(project.id))
-    const state = await enableScheduler(project.id)
-    await recordTokenAudit(actor, 'project.scheduler_enable', project.id, {})
+    const body = await request.json().catch(() => null)
+    const state = await enableScheduler(project.id, { sendQueued: body?.sendQueued === true })
+    await recordTokenAudit(actor, 'project.scheduler_enable', project.id, { dropped: state.dropped, sent: state.sent })
     return NextResponse.json(state)
   } catch (error) {
     if (error instanceof SchedulerError) return NextResponse.json({ error: error.message }, { status: error.status })

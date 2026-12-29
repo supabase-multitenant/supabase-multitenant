@@ -20,13 +20,14 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
   return readScheduler(id).then((state) => NextResponse.json(state), fail)
 }
 
-/** POST: turn scheduled jobs on. The database restarts. */
+/** POST: turn scheduled jobs on. The database restarts. `{sendQueued: true}` sends waiting calls instead of dropping them. */
 export async function POST(request: NextRequest, { params }: RouteContext) {
   const { id } = await params
   const auth = await requireProjectPermission(request, id, 'project:deploy')
   if (auth.response) return auth.response
   try {
-    const state = await enableScheduler(id)
+    const body = await request.json().catch(() => null)
+    const state = await enableScheduler(id, { sendQueued: body?.sendQueued === true })
     await recordAudit({
       action: 'project.scheduler_enable',
       organizationId: auth.project.organizationId,
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       actorEmail: auth.session.user.email,
       targetType: 'project',
       targetId: id,
+      metadata: { dropped: state.dropped, sent: state.sent },
     })
     return NextResponse.json(state)
   } catch (error) {
