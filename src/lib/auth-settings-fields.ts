@@ -70,6 +70,7 @@ export const AUTH_FIELDS: AuthField[] = [
   f('CAPTCHA', 'GOTRUE_SECURITY_CAPTCHA_PROVIDER', 'Provider', 'choice', { options: [['hcaptcha', 'hCaptcha'], ['turnstile', 'Cloudflare Turnstile']] }),
   f('CAPTCHA', 'GOTRUE_SECURITY_CAPTCHA_SECRET', 'Secret key', 'secret'),
 
+  f('Rate limits', 'GOTRUE_SMTP_MAX_FREQUENCY', 'Minimum time between mails to one user', 'duration', { hint: 'default 1m' }),
   rate('EMAIL_SENT', 'E-mails per hour', 'default 30'),
   rate('SMS_SENT', 'SMS per hour', 'default 30'),
   rate('VERIFY', 'Code checks per 5 minutes and address', 'default 30'),
