@@ -16,22 +16,25 @@ through APIs and containers; the browser walk is a separate step.
 | Email + password, admin create user | Works | sign-in 200 |
 | Magic link, email OTP | Works | link generated and its code verified (no mail sent) |
 | SMTP per project | Partly | settings page fields reach the service; new projects get the platform's; no mail sent today |
-| Email templates and subjects | Works | the six sign-in mails, in Configure and by API; delivery seen in the test VM 2026-12-29. Security notification mails (password changed and the like): not offered |
+| Email templates and subjects | Works | all six sign-in mails seen arriving in the test VM 2026-12-29, in Configure and by API. Bodies are served by a small server inside the project, so mail does not depend on the panel |
 | Social providers in the panel | Works | every provider the auth service knows, with callback URL and copy button; walked in a browser 2026-12-29. No real provider round trip (needs the app owner's own provider apps) |
 | Sign in with Claude | Works | a custom OIDC preset, as Cloud's own guide does it; reaches Anthropic's sign-in page. No round trip without the owner's Claude OAuth app |
 | Custom OAuth / OIDC providers | Works | add, edit, turn off and on, remove; Claude preset; sign-in proven against a throwaway OIDC server, same user after an edit |
 | Redirect URL allow list | Works | URL configuration card; listed address accepted, foreign one falls back to the site URL |
-| Anonymous sign-in | Missing | `anonymous_provider_disabled`, no switch |
-| Phone sign-in, SMS providers | Missing | no provider settings |
+| Anonymous sign-in | Works | switch in Configure → Sign-in settings; anonymous sign-up 200 in the test VM |
+| Phone sign-in, SMS providers | Partly | five providers settable; sign-in and number change proven with test numbers. No SMS was ever sent through a real provider |
 | MFA: TOTP | Works | factor enrolled |
-| MFA: phone | Missing | `mfa_phone_enroll_not_enabled` |
+| MFA: phone | Partly | enrol and verify switches reach the service; no factor enrolled yet |
 | Passkeys (experimental on Cloud) | Missing | `passkey_disabled`; upstream has a self-hosted setup |
 | SAML SSO | Missing | `saml_enabled: false`; upstream has a self-hosted setup |
 | Supabase as an OAuth 2.1 server | Missing | `feature_disabled`; upstream has a self-hosted setup |
 | Web3 sign-in | Missing | `web3_provider_disabled` |
 | Third-party auth (Clerk, Firebase, Auth0, Cognito, WorkOS) | Missing | no settings; empty key set |
-| Auth hooks | Missing | no settings |
-| Rate limits, session lifetimes, password rules, CAPTCHA | Missing | no settings (token lifetime is settable) |
+| Auth hooks | Partly | all six settable; the access-token hook as a database function changed a token in the test VM. HTTPS hooks and the other five not run |
+| Password rules, session lifetimes, stop sign-ups | Works | weak and short passwords refused, a 60 s session expired, sign-up refused (test VM). The leaked-password check was not run: it asks an outside service |
+| Rate limits | Partly | settable; per-address limits refused calls in the test VM, also with forged address headers. The service allows a burst of 30 first. Unlike Cloud, none are on until one is set |
+| CAPTCHA | Partly | hCaptcha and Turnstile settable; a call without a token is refused. No real token tried: needs a provider account |
+| Security notification mails | Works | all seven switchable with own text; each seen arriving in the test VM |
 
 ## API keys and data API
 
