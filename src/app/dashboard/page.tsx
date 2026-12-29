@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { apiUrlFor } from '@/lib/project-endpoints'
 import ServerMetricsCards from '@/components/dashboard/ServerMetricsCard'
 
 interface Project {
@@ -26,6 +27,8 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [projectUrls, setProjectUrls] = useState<Record<string, string>>({})
+  const [databasePassword, setDatabasePassword] = useState('')
+  const [passwordShown, setPasswordShown] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const router = useRouter()
@@ -105,22 +108,14 @@ export default function DashboardPage() {
         const data = await response.json()
         const envVars = data.envVars || {}
 
-        // Extract URLs from environment variables
+        // Only addresses that can be opened; the database is not published outside the server.
         const urls: Record<string, string> = {}
-        if (envVars.KONG_HTTP_PORT) {
-          urls['API Gateway'] = `http://localhost:${envVars.KONG_HTTP_PORT}`
-        }
-        if (envVars.STUDIO_PORT) {
-          urls['Supabase Studio'] = `http://localhost:${envVars.KONG_HTTP_PORT || 8000}`
-        }
-        if (envVars.ANALYTICS_PORT) {
-          urls['Analytics (Logflare)'] = `http://localhost:${envVars.ANALYTICS_PORT}`
-        }
-        if (envVars.POSTGRES_PORT) {
-          urls['Database'] = `postgresql://postgres:${envVars.POSTGRES_PASSWORD || 'password'}@localhost:${envVars.POSTGRES_PORT}/postgres`
-        }
+        const api = apiUrlFor(envVars)
+        if (api) urls['API'] = api
+        if (envVars.GW_STUDIO_HOST) urls['Studio'] = `https://${envVars.GW_STUDIO_HOST}`
 
         setProjectUrls(urls)
+        setDatabasePassword(envVars.POSTGRES_PASSWORD ?? '')
       }
     } catch (error) {
       console.error('Failed to fetch project URLs:', error)
@@ -157,6 +152,8 @@ export default function DashboardPage() {
     setSelectedProject(null)
     setShowDeleteConfirm(false)
     setProjectUrls({})
+    setDatabasePassword('')
+    setPasswordShown(false)
   }
 
   useEffect(() => {
@@ -381,7 +378,21 @@ export default function DashboardPage() {
                     </div>
                   ))}
                   {Object.keys(projectUrls).length === 0 && (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">No active services found</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No public address yet</p>
+                  )}
+                  {databasePassword && (
+                    <div className="flex items-center justify-between gap-2 p-2 bg-gray-50 dark:bg-gray-800 rounded">
+                      <span className="text-sm text-gray-600 dark:text-gray-400">Database password:</span>
+                      <span className="text-sm font-mono truncate max-w-[12rem]">{passwordShown ? databasePassword : '••••••••••••'}</span>
+                      <span className="flex gap-1">
+                        <Button variant="outline" size="sm" onClick={() => setPasswordShown((shown) => !shown)}>
+                          {passwordShown ? 'Hide' : 'Reveal'}
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(databasePassword)}>
+                          Copy
+                        </Button>
+                      </span>
+                    </div>
                   )}
                 </div>
               </div>

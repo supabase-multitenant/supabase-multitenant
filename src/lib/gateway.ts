@@ -661,7 +661,7 @@ export function resolvePlatformPlaceholders(
     if (!output.includes(token)) continue
 
     if (name === 'DASHBOARD_BASIC_AUTH') {
-      const value = htpasswdFromBasicAuth(env.SHARED_GATEWAY_BASIC_AUTH ?? env.DASHBOARD_BASIC_AUTH)
+      const value = htpasswdFromBasicAuth(env.SHARED_GATEWAY_BASIC_AUTH || env.DASHBOARD_BASIC_AUTH)
       if (!value) {
         throw new GatewayIsolationError(
           'SHARED_GATEWAY_BASIC_AUTH is not set, so the shared dashboard credential cannot be ' +
