@@ -26,13 +26,13 @@ New projects run gotrue 2.200.0, on which the sign-in settings were proven; olde
 | Anonymous sign-in | Works | switch in Configure → Sign-in settings; anonymous sign-up 200 in the test VM |
 | Phone sign-in, SMS providers | Partly | five providers settable; sign-in and number change proven with test numbers. No SMS was ever sent through a real provider |
 | MFA: TOTP | Works | factor enrolled |
-| MFA: phone | Partly | enrol and verify switches reach the service; no factor enrolled yet |
+| MFA: phone | Works | enrol, challenge and verify to a two-factor session in the test VM; the code was captured by the send-SMS hook. Real SMS delivery not proven |
 | Passkeys (experimental on Cloud) | Missing | `passkey_disabled`; upstream has a self-hosted setup |
 | SAML SSO | Missing | `saml_enabled: false`; upstream has a self-hosted setup |
 | Supabase as an OAuth 2.1 server | Missing | `feature_disabled`; upstream has a self-hosted setup |
 | Web3 sign-in | Missing | `web3_provider_disabled` |
 | Third-party auth (Clerk, Firebase, Auth0, Cognito, WorkOS) | Missing | no settings; empty key set |
-| Auth hooks | Partly | all six settable; the access-token hook as a database function changed a token in the test VM. HTTPS hooks and the other five not run |
+| Auth hooks | Partly | all six run as database functions in the test VM (the MFA one ends the session when it rejects). HTTPS hooks not run |
 | Password rules, session lifetimes, stop sign-ups | Works | weak and short passwords refused, a 60 s session expired, sign-up refused (test VM). The leaked-password check was not run: it asks an outside service |
 | Rate limits | Works | new projects are born with Cloud's defaults on ([source](https://supabase.com/docs/guides/auth/rate-limits)); older projects have none until switched on. Proven on the live route 2026-12-29: outside addresses counted apart from a refused one, forged address headers no help. Everything calling from the server itself or its LAN shares one address, and there is no `Sb-Forwarded-For` for server-side apps |
 | CAPTCHA | Partly | hCaptcha and Turnstile settable; a call without a token is refused. No real token tried: needs a provider account |
