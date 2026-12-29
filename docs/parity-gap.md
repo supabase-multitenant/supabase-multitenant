@@ -18,7 +18,7 @@ through APIs and containers; the browser walk is a separate step.
 | SMTP per project | Partly | settings page fields reach the service; new projects get the platform's; no mail sent today |
 | Email templates and subjects | Missing | not passed to the auth service |
 | Social providers in the panel | Works | every provider the auth service knows, with callback URL and copy button; walked in a browser 2026-12-29. No real provider round trip (needs the app owner's own provider apps) |
-| Sign in with Claude | Missing | not in this auth version's provider list; upstream is newer |
+| Sign in with Claude | Works | a custom OIDC preset, as Cloud's own guide does it; reaches Anthropic's sign-in page. No round trip without the owner's Claude OAuth app |
 | Custom OAuth / OIDC providers | Works | add, edit, turn off and on, remove; Claude preset; sign-in proven against a throwaway OIDC server, same user after an edit |
 | Redirect URL allow list | Works | URL configuration card; listed address accepted, foreign one falls back to the site URL |
 | Anonymous sign-in | Missing | `anonymous_provider_disabled`, no switch |
