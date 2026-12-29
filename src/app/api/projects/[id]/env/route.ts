@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { signingKeys } from '@/lib/api-keys'
+import { hasDatabase } from '@/lib/fresh-secrets'
 import { ROTATE_ONLY, isOwnedElsewhere, readableEnv } from '@/lib/env-owned'
 import { updateProjectEnvVars } from '@/lib/project'
 import { prisma } from '@/lib/db'
@@ -58,12 +60,17 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         .filter(([key, value]) => typeof value === 'string' && !isOwnedElsewhere(key))
         .map(([key, value]) => [key, value as string])
     )
+    const signed: Record<string, string> = {}
     const stored = await prisma.projectEnvVar.findMany({ where: { projectId: id, key: { in: [...ROTATE_ONLY, 'JWT_KEYS'] } } })
     const now = new Map(stored.map((row) => [row.key, row.value]))
     if (now.get('JWT_KEYS') && ROTATE_ONLY.some((key) => key in changes && changes[key] !== now.get(key))) {
-      return NextResponse.json({ error: 'The JWT secret and API keys of this project change by rotating them' }, { status: 409 })
+      if (await hasDatabase(auth.project.slug)) {
+        return NextResponse.json({ error: 'The JWT secret and API keys of this project change by rotating them' }, { status: 409 })
+      }
+      // Not deployed yet: nothing has been signed, so the key sets follow the new secret.
+      if (changes.JWT_SECRET) Object.assign(signed, signingKeys(changes.JWT_SECRET))
     }
-    const result = await updateProjectEnvVars(id, changes)
+    const result = await updateProjectEnvVars(id, { ...changes, ...signed })
 
     if (!result.success) {
       return NextResponse.json(

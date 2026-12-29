@@ -44,6 +44,7 @@ import {
 } from './compose'
 import { serializeEnvFile, validateFunctionSecrets } from './function-secrets'
 import { generateJwtSecret, mintProjectKeys } from './supabase-jwt'
+import { enableKeyLines, newApiKeys } from './api-keys'
 
 const execAsync = promisify(exec)
 
@@ -283,6 +284,14 @@ export async function createProject(
       optional: requestedOptional,
     })
     dockerComposeContent = withResourceLimits(slimmed.compose)
+    // Born with both kinds of key, as on Cloud. A core too old for them still makes a project.
+    let bornWithNewKeys = true
+    try {
+      dockerComposeContent = enableKeyLines(dockerComposeContent)
+    } catch (error) {
+      bornWithNewKeys = false
+      console.warn(`Project ${slug} starts with legacy keys only:`, error)
+    }
     console.log(
       `Project ${slug}: gateway slot ${slot.slot} (listener ${slot.listenerPort} -> published ${slot.publishedPort}); ` +
         `kept ${slimmed.kept.join(', ')}; removed ${slimmed.removed.join(', ')}`
@@ -320,6 +329,7 @@ export async function createProject(
       JWT_SECRET: jwtSecret,
       ANON_KEY: anonKey,
       SERVICE_ROLE_KEY: serviceRoleKey,
+      ...(bornWithNewKeys ? newApiKeys(jwtSecret) : {}),
       DASHBOARD_USERNAME: 'supabase',
       DASHBOARD_PASSWORD: generateRandomString(16),
       SECRET_KEY_BASE: generateRandomString(64),
