@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { planRestore, restorableWindows, type Era } from '../src/lib/pitr'
+import { planRestore, recoveryTime, restorableWindows, type Era } from '../src/lib/pitr'
 
 const eras: Era[] = [
   { from: 100, to: 200, directory: 'old', current: false },
@@ -22,5 +22,11 @@ describe('point-in-time restore', () => {
 
   it('refuses a moment no copy and log cover', () => {
     for (const at of [95, 119, 220, 401]) expect(planRestore(eras, copies, at)).toBeNull()
+  })
+})
+
+describe('the moment as the server reads it at startup', () => {
+  it('has a numeric offset, no letters', () => {
+    expect(recoveryTime(new Date('2026-12-29T22:30:07.946Z'))).toBe('2026-12-29 22:30:07.946+00')
   })
 })

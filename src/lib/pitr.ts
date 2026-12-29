@@ -23,6 +23,9 @@ export class PitrError extends Error {
   }
 }
 
+/** A numeric offset: at startup the server does not know abbreviations such as `Z` yet, and refuses to start. */
+export const recoveryTime = (at: Date) => at.toISOString().replace('T', ' ').replace('Z', '+00')
+
 export interface Era {
   from: number
   to: number
@@ -164,7 +167,7 @@ export async function restoreTo(slug: string, target: Date): Promise<{ restoredT
       await fs.writeFile(
         settings,
         `${before}\nrestore_command = 'cp /var/lib/postgresql/data/wal_replay/%f %p 2>/dev/null || cp /var/lib/postgresql/data/wal_replay/%f.partial %p'\n` +
-          `recovery_target_time = '${target.toISOString()}'\nrecovery_target_action = 'promote'\nrecovery_target_timeline = 'current'\n`
+          `recovery_target_time = '${recoveryTime(target)}'\nrecovery_target_action = 'promote'\nrecovery_target_timeline = 'current'\n`
       )
       await must(`${slug}: ownership`, 'chown', ['-R', `${owner.uid}:${owner.gid}`, data])
       await must(`${slug}: start the database`, 'docker', ['start', `${slug}-db`])
