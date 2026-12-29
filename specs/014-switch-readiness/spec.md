@@ -73,6 +73,9 @@ Second factor, second host or a written recovery plan, load test, audit log revi
 
 **Copy outside the host: postponed by the owner on 2026-12-29, still open.** Backups stay local until then.
 
+**Upgrade to newer than the core, 2026-12-29:** a throwaway project's auth service went from v2.196.0 to
+v2.200.0 through the upgrade route: healthy, no rollback, users and custom providers kept, browser sign-in works.
+
 ## 6. Moving an application (step 5)
 
 Tool `scripts/move/move.py`, how to use it in `docs/move.md`. Rehearsed on 2026-12-28 with invented data:

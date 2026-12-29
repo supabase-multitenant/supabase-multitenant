@@ -18,6 +18,9 @@ interface CustomProvider {
 const EMPTY = { identifier: '', name: '', clientId: '', clientSecret: '', issuer: '', authorizationUrl: '', tokenUrl: '', userinfoUrl: '', scopes: '' }
 type Field = keyof typeof EMPTY
 
+/** Providers Supabase documents as custom ones: only the client ID and secret are left to fill in. */
+const PRESETS = [{ label: 'Sign in with Claude', name: 'Claude', identifier: 'claude', issuer: 'https://identity.anthropic.com/users' }]
+
 /** Any other OAuth 2.0 or OpenID Connect provider. The secret is write-only. */
 export function CustomProvidersSettings({ projectId }: { projectId: string }) {
   const [providers, setProviders] = useState<CustomProvider[]>([])
@@ -99,6 +102,18 @@ export function CustomProvidersSettings({ projectId }: { projectId: string }) {
               Remove
             </Button>
           </div>
+        ))}
+        {PRESETS.map(({ label, ...preset }) => (
+          <Button
+            key={preset.identifier}
+            variant="outline"
+            onClick={() => {
+              setType('oidc')
+              setForm({ ...EMPTY, ...preset })
+            }}
+          >
+            {label}
+          </Button>
         ))}
         <div>
           <Label htmlFor="custom_type">Type</Label>
