@@ -17,10 +17,10 @@ through APIs and containers; the browser walk is a separate step.
 | Magic link, email OTP | Works | link generated and its code verified (no mail sent) |
 | SMTP per project | Partly | settings page fields reach the service; new projects get the platform's; no mail sent today |
 | Email templates and subjects | Missing | not passed to the auth service |
-| Social providers in the panel | Partly | Google, GitHub, GitLab, Discord, Bitbucket, Apple, Facebook. The service also knows Azure, Figma, Fly, Kakao, Keycloak, LinkedIn, Notion, Slack, Snapchat, Spotify, Twitch, Twitter/X, WorkOS, Zoom: not settable. No real provider round trip |
+| Social providers in the panel | Works | every provider the auth service knows, with callback URL and copy button; walked in a browser 2026-12-29. No real provider round trip (needs the app owner's own provider apps) |
 | Sign in with Claude | Missing | not in this auth version's provider list; upstream is newer |
-| Custom OAuth / OIDC providers | Partly | the service's admin API answers; no panel page; sign-in not proven |
-| Redirect URL allow list | Missing | not on the settings page (site URL is) |
+| Custom OAuth / OIDC providers | Works | add, edit, turn off and on, remove; Claude preset; sign-in proven against a throwaway OIDC server, same user after an edit |
+| Redirect URL allow list | Works | URL configuration card; listed address accepted, foreign one falls back to the site URL |
 | Anonymous sign-in | Missing | `anonymous_provider_disabled`, no switch |
 | Phone sign-in, SMS providers | Missing | no provider settings |
 | MFA: TOTP | Works | factor enrolled |
@@ -131,3 +131,10 @@ through APIs and containers; the browser walk is a separate step.
 `specs/014-switch-readiness/spec.md` section 6. Proven with invented data only. Still open there: no export
 bundle with a manifest (#90), sign-in providers and the JWT secret are not carried (#92), a signed URL on
 a moved file not run (#93), edge functions not carried (#94), no row event on a moved table (#96).
+
+## Found on a fresh install (test VM, 2026-12-29), open
+
+- Nothing creates the shared gateway on a new machine, and Envoy crash-loops without a config, so the
+  first project cannot be routed until both are done by hand (`docs/project-birth.md` §9).
+- `docker-compose.yml` does not pass `SHARED_GATEWAY_BASIC_AUTH` to the panel.
+- "Manage Project" lists `localhost` addresses and shows the database password in clear.
