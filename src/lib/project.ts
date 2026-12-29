@@ -960,6 +960,9 @@ async function deleteProjectLocked(projectId: string) {
       throw new Error('Failed to remove project from database')
     }
 
+    // The relay's rules come from the database, so they are rewritten once the row is gone.
+    await syncMailRelay()
+
     console.log(`Project ${project.slug} deleted successfully`)
 
     // Drop the tenant from the shared gateway. The rewrite is derived from the

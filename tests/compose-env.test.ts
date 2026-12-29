@@ -21,3 +21,10 @@ describe('compose environment', () => {
     expect(Object.keys(dockerClientEnv(panel)).sort()).toEqual(['DOCKER_HOST', 'HOME', 'PATH'])
   })
 })
+
+describe('a function secret holding a dollar sign', () => {
+  it('is written so that compose keeps it as typed', async () => {
+    const { serializeEnvFile } = await import('../src/lib/function-secrets')
+    expect(serializeEnvFile({ A: 'pa$word', B: 'plain' })).toBe("A='pa$word'\nB=plain\n")
+  })
+})

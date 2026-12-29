@@ -5,6 +5,8 @@
  * (`updateFunctionSecrets` in project.ts) turns a validated record into the
  * per-project `docker/.env.functions` file that the edge-runtime container reads.
  */
+import { envValue } from './env-file'
+
 
 /** A valid env identifier: a letter/underscore, then letters/digits/underscores. */
 const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -53,6 +55,7 @@ export function validateFunctionSecrets(secrets: Record<string, string>): void {
 
 /** Serialize a validated record to `KEY=value` lines for `.env.functions`. */
 export function serializeEnvFile(secrets: Record<string, string>): string {
-  const lines = Object.entries(secrets).map(([key, value]) => `${key}=${value}`)
+  // Compose would read `$name` in a value as a variable; a secret is kept as it was typed.
+  const lines = Object.entries(secrets).map(([key, value]) => `${key}=${envValue(value)}`)
   return lines.length ? `${lines.join('\n')}\n` : ''
 }
