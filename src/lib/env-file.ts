@@ -3,6 +3,16 @@ import fs from 'node:fs/promises'
 import { writeSecretFile } from './secret-file'
 
 /**
+ * Compose reads `$name` in this file as a variable and ` #` as a comment, so a value holding either
+ * would reach the container altered. Single quotes make it literal. Others are written as they are,
+ * and so is a value the caller already quoted.
+ */
+export function envValue(value: string): string {
+  if (!/\$|\s#/.test(value) || /^(".*"|'.*')$/.test(value)) return value
+  return `'${value.replace(/'/g, "\\'")}'`
+}
+
+/**
  * Edit individual variables in a `.env` file, leaving everything else alone.
  *
  * The panel's existing writer (`updateProjectEnvVars`) writes the file from only the variables it is
@@ -35,12 +45,12 @@ export async function mergeEnvFile(
     seen.add(key)
     const value = entries[key]
     if (value === null) continue
-    lines.push(`${key}=${value}`)
+    lines.push(`${key}=${envValue(value)}`)
   }
 
   for (const [key, value] of Object.entries(entries)) {
     if (seen.has(key) || value === null) continue
-    lines.push(`${key}=${value}`)
+    lines.push(`${key}=${envValue(value)}`)
   }
 
   const content = lines.join('\n').replace(/\n{3,}/g, '\n\n')
