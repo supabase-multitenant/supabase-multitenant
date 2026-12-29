@@ -17,9 +17,18 @@ export function authUrls(env: Record<string, string>): AuthUrls {
   }
 }
 
+function parses(address: string): boolean {
+  try {
+    decodeURI(address)
+    return Boolean(new URL(address).host)
+  } catch {
+    return false
+  }
+}
+
 /** Returns an error message, or null when the addresses can be applied. */
 export function validateAuthUrls(input: AuthUrls): string | null {
-  if (!/^https?:\/\//i.test(input.siteUrl.trim()) || !ADDRESS.test(input.siteUrl.trim())) {
+  if (!/^https?:\/\//i.test(input.siteUrl.trim()) || !ADDRESS.test(input.siteUrl.trim()) || !parses(input.siteUrl.trim())) {
     return 'The site URL must be a full http:// or https:// address'
   }
   if (input.redirectUrls.length > 100) return 'At most 100 redirect URLs'

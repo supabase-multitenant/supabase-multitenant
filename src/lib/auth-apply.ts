@@ -42,7 +42,9 @@ export async function applyAuthSettings(
   } catch (error) {
     await fs.writeFile(envPath, envBefore)
     await fs.writeFile(composePath, composeBefore)
-    await recreateServices(dockerDir, ['auth'], 150000, RESTART)
+    await recreateServices(dockerDir, ['auth'], 150000, RESTART).catch((restoreError) => {
+      console.error(`Auth of ${slug} did not come back with its previous settings either:`, restoreError)
+    })
     console.error(`Auth settings of ${slug} were put back:`, error)
     throw new AuthSettingsError(
       'The sign-in service did not start with these settings. The previous settings are back in place.'
