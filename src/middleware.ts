@@ -5,10 +5,9 @@ import { SESSION_COOKIE_NAME, legacyCookiesToClear } from '@/lib/session-cookie'
 
 // The parent domain earlier releases scoped the session to, so the cleanup below can expire
 // those cookies.
-const sessionCookieDomain = resolveCookieDomain({
-  authUrl: process.env.AUTH_URL || process.env.NEXTAUTH_URL,
-  explicit: process.env.AUTH_COOKIE_DOMAIN,
-})
+// Named explicitly only: derived from the panel's host it can be a domain shared with sites that are
+// none of this application's business, and expiring a cookie there would sign their users out.
+const sessionCookieDomain = resolveCookieDomain({ explicit: process.env.AUTH_COOKIE_DOMAIN })
 
 // App-level auth gate + Studio host router.
 //

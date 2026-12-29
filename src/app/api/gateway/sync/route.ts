@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db'
 import { isSystemAdmin } from '@/lib/system-admin'
 import { projectsForGateway, syncSharedGateway } from '@/lib/tenant-gateway-apply'
 import { slotFromEnv, tenantSlot } from '@/lib/tenant-gateway'
+import { projectDomainOf } from '@/lib/project-domain'
 import { platformBaseDomainOrThrow, writeTenantRouterFile } from '@/lib/tenant-provisioning'
 import { tightenTenantSecretFiles } from '@/lib/tenant-secret-files'
 import { backfillStorageEnv, storageEnvVars } from '@/lib/storage-env'
@@ -55,7 +56,7 @@ export async function POST() {
         const file = await writeTenantRouterFile({
           slug: project.slug,
           slot: tenantSlot(slot),
-          baseDomain,
+          baseDomain: projectDomainOf(project.env, baseDomain),
           customApiDomain: project.domain,
         })
         routers.push({ slug: project.slug, file })

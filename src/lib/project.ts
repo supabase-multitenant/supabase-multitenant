@@ -47,6 +47,7 @@ import { serializeEnvFile, validateFunctionSecrets } from './function-secrets'
 import { generateJwtSecret, mintProjectKeys } from './supabase-jwt'
 import { enableKeyLines, newApiKeys } from './api-keys'
 import { withCronDatabase } from './cron-database'
+import { projectDomainOf } from './project-domain'
 
 const execAsync = promisify(exec)
 
@@ -696,7 +697,7 @@ async function deployProjectLocked(projectId: string) {
         )
       } else {
         const slot = tenantSlot(slotNumber)
-        const baseDomain = platformBaseDomainOrThrow()
+        const baseDomain = projectDomainOf(env, platformBaseDomainOrThrow())
         await writeTenantRouterFile({
           slug: project.slug,
           slot,

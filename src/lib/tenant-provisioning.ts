@@ -59,11 +59,15 @@ export const TENANT_ENV_KEYS = {
  */
 export const RETAINED_SHARED_SERVICES = ['studio', 'meta', 'imgproxy'] as const
 
-/** The domain every tenant host hangs off, or a clear error instead of a bad hostname. */
+/**
+ * The domain new projects are created under, or a clear error instead of a bad hostname:
+ * `SMBT_PROJECT_DOMAIN`, else the parent of the panel's own host.
+ */
 export function platformBaseDomainOrThrow(
-  authUrl: string | undefined = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL
+  authUrl: string | undefined = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL,
+  explicit: string | undefined = process.env.SMBT_PROJECT_DOMAIN
 ): string {
-  const base = platformBaseDomain(authUrl)
+  const base = explicit?.trim().toLowerCase() || platformBaseDomain(authUrl)
   if (!base) {
     throw new Error(
       'Cannot build tenant hostnames: AUTH_URL (or NEXTAUTH_URL) is not set to the panel URL'

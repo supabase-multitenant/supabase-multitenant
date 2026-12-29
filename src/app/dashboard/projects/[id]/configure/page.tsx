@@ -310,21 +310,13 @@ export default function ConfigureProjectPage({ params }: ConfigureProjectPagePro
         setStudioDomainVerified(data.studioVerified)
         setDomainSuccess(data.message)
 
-        // Auto-update URL fields when API domain is saved
-        if (domain.trim()) {
+        // The server has pointed the project's public URLs at the domain; show them, and keep the
+        // form's baseline in step so Save does not send the old ones back.
+        if (domain.trim() && data.verified) {
           const apiUrl = `https://${domain.trim()}`
-          setEnvVars(prev => ({
-            ...prev,
-            API_EXTERNAL_URL: apiUrl,
-            // SITE_URL is NOT auto-filled - user's frontend app may be different
-          }))
-        }
-        // Auto-update SUPABASE_PUBLIC_URL from API domain (for Studio to connect)
-        if (domain.trim()) {
-          setEnvVars(prev => ({
-            ...prev,
-            SUPABASE_PUBLIC_URL: `https://${domain.trim()}`,
-          }))
+          const urls = { API_EXTERNAL_URL: apiUrl, SUPABASE_PUBLIC_URL: apiUrl }
+          setEnvVars(prev => ({ ...prev, ...urls }))
+          if (saved.current) saved.current = { ...saved.current, ...urls }
         }
       } else {
         setDomainError(data.error || 'Failed to save domain')

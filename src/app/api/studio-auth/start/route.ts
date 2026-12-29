@@ -29,11 +29,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'You do not have access to this Studio.' }, { status: 403 })
   }
 
-  const host = await prisma.projectEnvVar.findFirst({
-    where: { key: 'GW_STUDIO_HOST', project: { slug } },
-    select: { value: true },
+  const project = await prisma.project.findUnique({
+    where: { slug },
+    select: { studioDomain: true, envVars: { where: { key: 'GW_STUDIO_HOST' }, select: { value: true } } },
   })
-  if (!host?.value) {
+  // Back to the host that asked, if it is one of this project's two; the ticket goes nowhere else.
+  const asked = request.nextUrl.searchParams.get('host')?.toLowerCase()
+  const host = asked && asked === project?.studioDomain ? asked : project?.envVars[0]?.value
+  if (!host) {
     return NextResponse.json({ error: 'This project has no Studio host.' }, { status: 409 })
   }
 
@@ -42,7 +45,7 @@ export async function GET(request: NextRequest) {
     state
   )
   const html = `<!doctype html><meta charset="utf-8"><title>Opening Studio</title>
-<form method="post" action="https://${escapeHtml(host.value)}/__studio/auth">
+<form method="post" action="https://${escapeHtml(host)}/__studio/auth">
 <input type="hidden" name="ticket" value="${escapeHtml(ticket)}">
 <input type="hidden" name="next" value="${escapeHtml(next)}">
 <noscript><button type="submit">Open Studio</button></noscript>

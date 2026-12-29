@@ -15,7 +15,7 @@
  */
 
 /** In-container listener port of slot 0. Slot N listens on `8100 + N`. */
-import { parentDomainOf } from './trusted-redirect'
+import { parentDomainOf } from './parent-domain'
 
 export const TENANT_LISTENER_PORT_BASE = 8100
 

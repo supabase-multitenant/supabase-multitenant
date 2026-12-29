@@ -4,6 +4,8 @@ import { requireProjectPermission } from '@/lib/access'
 import { getSession, unauthorized } from '@/lib/api-auth'
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
 import { prisma } from '@/lib/db'
+import { projectDomainOf, publicUrlEntries } from '@/lib/project-domain'
+import { applySettings } from '@/lib/settings-apply'
 import {
   getCertificateInfo,
   verifyDomain,
@@ -74,7 +76,7 @@ async function applyRouting(
   const env = envMap(project)
   const slot = slotFromEnv(env)
   if (slot === null) throw new Error('This project has no gateway slot; redeploy it before adding a domain')
-  const baseDomain = platformBaseDomainOrThrow()
+  const baseDomain = projectDomainOf(env, platformBaseDomainOrThrow())
   await writeTenantRouterFile({
     slug: project.slug,
     slot: tenantSlot(slot),
@@ -96,6 +98,25 @@ async function describeDomain(domain: string | null): Promise<{
   // pay a four-second handshake timeout on every page load.
   const certificate = check.status === 'verified' ? await getCertificateInfo(domain) : null
   return { status: check.status, check, certificate }
+}
+
+/**
+ * A verified domain becomes the project's public address (sign-in callbacks, e-mail links, Studio's
+ * snippets); without one it is the generated host again. The generated host keeps answering.
+ */
+async function applyPublicUrl(project: {
+  id: string
+  slug: string
+  domain: string | null
+  domainVerified: boolean
+  envVars: Array<{ key: string; value: string }>
+}): Promise<void> {
+  const env = envMap(project)
+  const host = project.domain && project.domainVerified ? project.domain : env.GW_API_HOST
+  if (!host) return
+  const entries = publicUrlEntries(env, `https://${host}`)
+  if (Object.keys(entries).length === 0) return
+  await applySettings(project.id, project.slug, entries, ['auth', 'storage', 'functions', 'studio'], (compose) => compose)
 }
 
 /**
@@ -206,6 +227,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
     })
 
     await applyRouting(updated)
+    if (domain !== undefined) await applyPublicUrl(updated)
 
     const messages: string[] = []
     if (domain) {
@@ -267,6 +289,7 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
       include: { envVars: true },
     })
     await applyRouting(updated)
+    await applyPublicUrl(updated)
 
     return NextResponse.json({ success: true, domain: null, studioDomain: null })
   } catch (error) {

@@ -29,6 +29,7 @@ import {
   slotFromEnv,
   tenantSlot,
 } from './tenant-gateway'
+import { projectDomainOf } from './project-domain'
 
 const execAsync = promisify(exec)
 
@@ -123,7 +124,7 @@ export function tenantInputsFromProjects(
       continue
     }
 
-    const host = apiHostFor(project.slug, baseDomain)
+    const host = apiHostFor(project.slug, projectDomainOf(project.env, baseDomain))
     tenants.push({
       slug: project.slug,
       host,
@@ -542,7 +543,7 @@ export async function syncSharedGateway(): Promise<{
   ports: Record<string, number>
   skipped: string[]
 }> {
-  const baseDomain = platformBaseDomain(process.env.AUTH_URL ?? process.env.NEXTAUTH_URL)
+  const baseDomain = process.env.SMBT_PROJECT_DOMAIN?.trim() || platformBaseDomain(process.env.AUTH_URL ?? process.env.NEXTAUTH_URL)
   if (!baseDomain) {
     throw new Error('Cannot build tenant hostnames: AUTH_URL is not set')
   }

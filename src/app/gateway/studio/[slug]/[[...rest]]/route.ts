@@ -45,7 +45,7 @@ function startStudioSignIn(request: NextRequest, slug: string, path: string): Re
 
   // Ties the ticket to the browser that asked for it.
   const state = request.cookies.get(STUDIO_STATE_COOKIE)?.value || randomToken()
-  const query = new URLSearchParams({ slug, state, next: path })
+  const query = new URLSearchParams({ slug, state, next: path, host: request.headers.get('host') ?? '' })
   const response = new NextResponse(null, {
     status: 307,
     headers: { location: `${panel}/api/studio-auth/start?${query}`, 'cache-control': 'no-store' },

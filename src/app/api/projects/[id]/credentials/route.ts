@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { apiTokenErrorResponse, requirePlatformAccess } from '@/lib/api-tokens'
 import { apiUrlFor } from '@/lib/project-endpoints'
+import { projectDomainOf } from '@/lib/project-domain'
 import { platformBaseDomainOrThrow } from '@/lib/tenant-provisioning'
 
 /**
@@ -27,7 +28,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     const env = Object.fromEntries(project.envVars.map((e) => [e.key, e.value]))
     // Deployment fact, not a constant (TRAEFIK_DYNAMIC_PATH aside, the domain is whatever the
     // install was created with).
-    const baseDomain = platformBaseDomainOrThrow()
+    const baseDomain = projectDomainOf(env, platformBaseDomainOrThrow())
 
     return Response.json({
       project: { slug: project.slug, name: project.name },
