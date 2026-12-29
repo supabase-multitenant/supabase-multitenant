@@ -39,8 +39,8 @@ through APIs and containers; the browser walk is a separate step.
 |---|---|---|
 | REST API | Works | read through the gateway |
 | `anon` / `service_role` keys, rotation | Partly | keys work; rotation route exists, not run today |
-| `sb_publishable_…` / `sb_secret_…` keys (Cloud deprecates the old ones early 2027) | Missing | projects are born with these empty; 401 |
-| JWT signing keys (asymmetric, JWKS) | Missing | key set is empty |
+| `sb_publishable_…` / `sb_secret_…` keys (Cloud deprecates the old ones early 2027) | Works | new projects start with them; existing ones turn them on in Configure; replace, remove, create. One of each per project (Cloud allows several). Proven in the test VM 2026-12-29; no live project switched yet |
+| JWT signing keys (asymmetric, JWKS) | Partly | ES256, published at the JWKS URL; sessions from before stay valid. No standby key or rotation without sign-out, as Cloud has |
 | GraphQL | Partly | endpoint answers; `pg_graphql` must be enabled per project; no query run after enabling |
 
 ## Database
