@@ -55,21 +55,11 @@ describe('rebrand completeness', () => {
   })
 })
 
-describe('install script identifier consistency', () => {
+describe('retired install script', () => {
   const installScript = fs.readFileSync(path.join(ROOT, 'install.sh'), 'utf8')
 
-  it('uses the canonical container, network and image names', () => {
-    expect(installScript).toContain('container_name: supabase-multitenant-traefik')
-    expect(installScript).toContain('container_name: supabase-multitenant-postgres')
-    expect(installScript).toContain('container_name: supabase-multitenant-panel')
-    expect(installScript).toContain('supabase-multitenant-network')
-    expect(installScript).toContain('image: webboxes/supabase-multitenant:')
-  })
-
-  it('uses the underscore identifier for the Postgres user/database', () => {
-    expect(installScript).toContain('POSTGRES_USER: supabase_multitenant')
-    expect(installScript).toContain('POSTGRES_DB: supabase_multitenant')
-    expect(installScript).toContain('pg_isready -U supabase_multitenant')
-    expect(installScript).toContain('postgresql://supabase_multitenant:')
+  it('points to the successor and changes nothing', () => {
+    expect(installScript).toContain('This project is now MultiBasy')
+    expect(installScript).not.toMatch(/^\s*(docker|rm|mkdir)\b/m)
   })
 })
