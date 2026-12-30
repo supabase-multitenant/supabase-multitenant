@@ -6,6 +6,8 @@
 > git clone https://github.com/multibasy/multibasy.git
 > sudo multibasy/install.sh
 > ```
+>
+> **Security:** this repository's `main` branch is affected by [GHSA-g6vx-h5pm-7r9v](https://github.com/multibasy/multibasy/security/advisories/GHSA-g6vx-h5pm-7r9v). v1.0.0 is not. v1.1.0's own restore is narrower than `main`'s and rules out the main vector, but see [SECURITY.md](SECURITY.md) before relying on that. Move to MultiBasy 0.1.2 or later.
 
 <div align="center">
 
