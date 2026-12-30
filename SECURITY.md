@@ -13,8 +13,8 @@ Full advisory: <https://github.com/multibasy/multibasy/security/advisories/GHSA-
 
 Affects this repository's `main` branch, which was never tagged as a release and carries the same
 restore code as MultiBasy before its 0.1.2. It does not affect v1.0.0, which has no backup or
-restore of any kind. v1.1.0 has a database restore, but no way to upload one and no storage backup
-or restore at all, so the vector that needs an upload is ruled out for it; its restore also runs as
+restore of any kind. v1.1.0 has a database restore, but no way to upload one, and it cannot
+restore storage files, so the vector that needs an upload is ruled out for it; its restore also runs as
 `postgres`, not a superuser.
 
 If you are running `main`, or a build from it, from before this notice: move to
